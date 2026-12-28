@@ -27,7 +27,7 @@ A dengue segue. A chikungunya fica de fora por enquanto, porque tem semanas zera
 - As semanas mais recentes vêm incompletas por atraso de notificação.
 - Um zero pode ser semana sem casos ou semana sem notificação. A API não diferencia.
 - Três municípios não representam os 92 do estado.
-- O clima vem de reanálise (ERA5) e ainda não foi comparado com estações do INMET.
+- O clima vem de reanálise (ERA5-Land) e ainda não foi comparado com estações do INMET.
 
 ## Como rodar
 
@@ -51,7 +51,7 @@ O modo `semanal` guarda os casos do ano atual e dos dois anteriores como estavam
 
 - **Casos:** [InfoDengue](https://info.dengue.mat.br/), da Fiocruz e da FGV.
 - **Lista de municípios:** API de localidades do IBGE.
-- **Clima:** ERA5, do Copernicus, pela API do [Mosqlimate](https://api.mosqlimate.org/docs/).
+- **Clima:** ERA5-Land, do Copernicus, pela API do [Mosqlimate](https://api.mosqlimate.org/docs/).
 
 Os dados brutos não estão neste repositório porque ainda não confirmei se a licença permite republicar. Os scripts baixam tudo direto da fonte.
 
