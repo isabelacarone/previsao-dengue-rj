@@ -41,11 +41,11 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 01-03-PLAN.md — Clima semanal dos 92: coleta no servidor, cópia e conferência da semana
+- [x] 01-03-PLAN.md — Clima semanal dos 92: coleta no servidor, cópia e conferência da semana
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 01-04-PLAN.md — População do IBGE e base única
+- [x] 01-04-PLAN.md — População do IBGE e base única
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -127,7 +127,7 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Base única | 2/5 | In Progress|  |
+| 1. Base única | 4/5 | In Progress|  |
 | 2. Referências e avaliação no tempo | 0/TBD | Not started | - |
 | 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
