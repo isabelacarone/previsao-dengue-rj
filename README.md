@@ -49,3 +49,7 @@ Cada download cria uma pasta nova em `dados/brutos/`, com data, hora e um manife
 - **Clima:** ERA5, do Copernicus, pela API do [Mosqlimate](https://api.mosqlimate.org/docs/).
 
 Os dados brutos não estão neste repositório porque ainda não confirmei se a licença permite republicar. Os scripts baixam tudo direto da fonte.
+
+## Licença
+
+O código está sob a licença [MIT](LICENSE). Ela não cobre os dados, que seguem os termos de cada fonte.
