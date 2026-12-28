@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Phase 1 executed, verifying
-last_updated: "2026-12-28T21:56:04.375Z"
+status: ready_to_plan
+stopped_at: Phase 1 complete (5/5) — ready to discuss Phase 2
+last_updated: 2026-12-28T22:12:38.238Z
 last_activity: 2026-12-28
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 5
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** Uma avaliação honesta: a previsão de cada data usa só o que se sabia naquela data, dentro do que os dados permitem, e o resultado sai publicado mesmo que o modelo perca para uma referência simples.
-**Current focus:** Phase 1: Base única
+**Current focus:** Phase 2 — referências e avaliação no tempo
 
 ## Current Position
 
-Phase: 1 of 4 (Base única)
-Plan: 5 of 5 in current phase
-Status: Ready to execute
+Phase: 2 of 4 (referências e avaliação no tempo)
+Plan: Not started
+Status: Ready to plan
 Last activity: 2026-12-28
 
 Progress: [░░░░░░░░░░] 0%
@@ -36,7 +36,7 @@ Progress: [░░░░░░░░░░] 0%
 
 **Velocity:**
 
-- Total plans completed: 0
+- Total plans completed: 5
 - Average duration: -
 - Total execution time: 0 hours
 
@@ -44,7 +44,7 @@ Progress: [░░░░░░░░░░] 0%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 1 | 5 | - | - |
 
 **Recent Trend:**
 
@@ -76,7 +76,6 @@ None yet.
 - [Phase 2] O SINAN público não traz os casos descartados. Decidir entre `casos` e `casprov` antes do primeiro cálculo de erro
 - [Phase 2] Os cenários de atraso se apoiam em números de 2011 a 2016, só da cidade do Rio. O atraso atual no estado não foi medido
 - [Phase 2] A primeira coleta semanal automática está marcada para 2026-12-29 e ainda não foi vista rodando. O teste real depende dela
-- [Phase 3] MODEL-06 depende do clima dos 92 municípios. Só 3 foram baixados. A coleta passou a ser semanal, por escolha da usuária
 
 ## Deferred Items
 
