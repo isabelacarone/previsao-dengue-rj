@@ -37,7 +37,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 01-02-PLAN.md — Pedido de licença, relatório e decisão de seguir
+- [x] 01-02-PLAN.md — Pedido de licença, relatório e decisão de seguir
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -127,7 +127,7 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Base única | 1/5 | In Progress|  |
+| 1. Base única | 2/5 | In Progress|  |
 | 2. Referências e avaliação no tempo | 0/TBD | Not started | - |
 | 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
