@@ -1,5 +1,6 @@
-"""Baixa os dados brutos da sonda. Uso: python baixar.py casos|clima|semanal
+"""Baixa os dados brutos da sonda. Uso: python baixar.py casos|clima|semanal|historico
 "semanal" guarda a versão de hoje dos casos nos 92 municípios do RJ, porque a API não devolve versões antigas.
+"historico" guarda dengue desde 2010 nos 92 municípios; quem não tiver resposta válida vai para falhas.json.
 Cada execução cria uma pasta nova com a data do download; nada é sobrescrito."""
 import csv, hashlib, json, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -50,7 +51,7 @@ def salvar(pasta, nome, url, corpo):
     return {"arquivo": nome, "url": url, "bytes": len(corpo), "sha256": hashlib.sha256(corpo).hexdigest(),
             "baixado_em": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
-def casos(pasta, ano_ini=2025, ano_fim=2026, municipios=MUNICIPIOS, paralelos=3):
+def casos(pasta, ano_ini=2025, ano_fim=2026, municipios=MUNICIPIOS, paralelos=3, doencas=("dengue", "chikungunya")):
     def um(item):
         nome, geo, doenca = item
         q = dict(geocode=geo, disease=doenca, format="csv", ew_start=1, ew_end=53, ey_start=ano_ini, ey_end=ano_fim)
@@ -60,7 +61,7 @@ def casos(pasta, ano_ini=2025, ano_fim=2026, municipios=MUNICIPIOS, paralelos=3)
         if not corpo.startswith(b"data_iniSE") or corpo.count(b"\n") < 2:
             raise ValueError(f"resposta inesperada de {url}: {corpo[:200]!r}")
         return salvar(pasta, f"{doenca}_{nome}_{geo}.csv", url, corpo)
-    itens = [(n, g, d) for n, g in municipios.items() for d in ("dengue", "chikungunya")]
+    itens = [(n, g, d) for n, g in municipios.items() for d in doencas]
     with ThreadPoolExecutor(paralelos) as ex:
         return list(ex.map(um, itens))
 
@@ -69,6 +70,20 @@ def semanal(pasta):
     with open(RAIZ / "municipios_rj.csv", encoding="utf-8") as f:
         municipios = {l["slug"]: int(l["geocodigo"]) for l in csv.DictReader(f)}
     return casos(pasta, ano - 2, ano, municipios, paralelos=1)  # um pedido por vez, para não pesar na API
+
+def historico(pasta):
+    ano = datetime.now().year
+    with open(RAIZ / "municipios_rj.csv", encoding="utf-8") as f:
+        municipios = {l["slug"]: int(l["geocodigo"]) for l in csv.DictReader(f)}
+    itens, falhas = [], []
+    for nome, geo in municipios.items():
+        try:
+            itens += casos(pasta, 2010, ano, {nome: geo}, paralelos=1, doencas=("dengue",))
+        except ValueError as e:  # resposta inválida; erro de rede interrompe tudo e deixa a pasta sem manifesto
+            falhas.append({"geocodigo": geo, "motivo": str(e)})
+    with open(pasta / "falhas.json", "x", encoding="utf-8") as f:
+        json.dump(falhas, f, ensure_ascii=False, indent=1)
+    return itens
 
 def clima(pasta):
     cab = {"X-UID-Key": chave()}
@@ -86,16 +101,21 @@ def clima(pasta):
     with ThreadPoolExecutor(1) as ex:
         return [r for lista in ex.map(um, MUNICIPIOS.items()) for r in lista]
 
-if __name__ == "__main__":
-    if sys.argv[1:] not in (["casos"], ["clima"], ["semanal"]):
-        sys.exit("Uso: python baixar.py casos|clima|semanal")
-    alvo = sys.argv[1]
+FONTES = {"casos": (casos, "infodengue"), "clima": (clima, "mosqlimate-era5"),
+          "semanal": (semanal, "infodengue-semanal"), "historico": (historico, "infodengue-historico")}
+
+def executar(alvo):
     if alvo == "clima":
         chave()
-    fonte = {"casos": "infodengue", "clima": "mosqlimate-era5", "semanal": "infodengue-semanal"}[alvo]
+    baixa, fonte = FONTES[alvo]
     pasta = RAIZ / "dados" / "brutos" / fonte / datetime.now().strftime("%Y-%m-%d_%H%M%S")
     pasta.mkdir(parents=True, exist_ok=False)
-    itens = {"casos": casos, "clima": clima, "semanal": semanal}[alvo](pasta)
+    itens = baixa(pasta)
     with open(pasta / "manifesto.json", "x", encoding="utf-8") as f:
         json.dump(itens, f, ensure_ascii=False, indent=1)
     print(pasta.relative_to(RAIZ), len(itens), "arquivos")
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in FONTES:
+        sys.exit("Uso: python baixar.py casos|clima|semanal|historico")
+    executar(sys.argv[1])
