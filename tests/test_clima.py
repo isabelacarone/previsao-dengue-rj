@@ -1,0 +1,134 @@
+import functools
+import io
+import json
+import shutil
+import urllib.error
+from datetime import date, datetime, timedelta
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+import baixar_clima as bc
+from previsao.calendario import semana_de
+
+SEGUNDA = datetime(2026, 12, 28, 15, 0)
+CHAVE = "segredo-de-teste"
+semanas = functools.lru_cache(bc.semanas)  # a API falsa repete o mesmo período em cada pedido
+
+
+@pytest.fixture
+def raiz(tmp_path, monkeypatch):
+    shutil.copy(bc.RAIZ / "municipios_rj.csv", tmp_path)
+    monkeypatch.setattr(bc, "RAIZ", tmp_path)
+    monkeypatch.setattr(bc, "chave", lambda: CHAVE)
+    monkeypatch.setattr(bc, "travar", lambda pasta: io.StringIO())
+    monkeypatch.setattr(bc, "semanas", semanas)
+    return tmp_path
+
+
+class Api:
+    """API falsa: 2 páginas por município, com a semana 201002 faltando."""
+
+    def __init__(self, falhar_em=None):
+        self.pedidos, self.falhar_em = [], falhar_em
+
+    def __call__(self, url, headers=None):
+        assert headers == {"X-UID-Key": CHAVE}
+        q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+        self.pedidos.append(q)
+        if len(self.pedidos) == self.falhar_em:
+            raise urllib.error.URLError("queda")
+        todas = [s for s in semanas(int(q["start"]), int(q["end"])) if s != 201002]
+        meio = len(todas) // 2
+        parte = todas[:meio] if q["page"] == "1" else todas[meio:]
+        return json.dumps({"items": [{"epiweek": s, "geocodigo": int(q["geocode"])} for s in parte],
+                           "pagination": {"total_pages": 2, "total_items": len(todas)}}).encode()
+
+
+def pasta_unica(raiz):
+    [pasta] = [p for p in (raiz / "dados/brutos/mosqlimate-clima-semanal-92").iterdir() if p.is_dir()]
+    return pasta
+
+
+def test_coleta_completa(raiz, monkeypatch, capsys):
+    api = Api()
+    monkeypatch.setattr(bc, "buscar", api)
+    assert bc.coletar(agora=SEGUNDA) == 0
+    pasta = pasta_unica(raiz)
+    plano = json.loads((pasta / "plano.json").read_text(encoding="utf-8"))
+    assert (plano["start"], plano["end"], plano["per_page"], plano["precip_fixed"]) == (201001, 202651, 300, True)
+    assert len(plano["municipios"]) == 92 and tuple(m[1] for m in plano["municipios"][:3]) == bc.PRIMEIROS
+    assert len(api.pedidos) == 184 and api.pedidos[0]["precip_fixed"] == "true"
+    nomes = [i["arquivo"] for i in json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))]
+    assert len(nomes) == len(set(nomes)) == 184 and not list(pasta.glob("*.tmp"))
+    assert json.loads((pasta / "faltas.json").read_text(encoding="utf-8"))["3304557"] == [201002]
+    assert bc.conferir(pasta) == 184
+    assert CHAVE not in capsys.readouterr().out
+    assert not any(CHAVE.encode() in a.read_bytes() for a in pasta.iterdir())
+    assert bc.coletar(agora=SEGUNDA) == 0 and len(api.pedidos) == 184  # já completa: não pede nada
+    alvo = pasta / nomes[0]
+    alvo.write_bytes(alvo.read_bytes()[:-1] + b" ")
+    with pytest.raises(ValueError, match="manifesto"):
+        bc.conferir(pasta)
+
+
+def test_retoma_depois_de_queda(raiz, monkeypatch):
+    monkeypatch.setattr(bc, "buscar", Api(falhar_em=6))
+    with pytest.raises(urllib.error.URLError):
+        bc.coletar(agora=SEGUNDA)
+    pasta = pasta_unica(raiz)
+    assert not (pasta / "manifesto.json").exists()
+    linhas = (pasta / "parcial.jsonl").read_text(encoding="utf-8").strip().splitlines()
+    assert len(linhas) == 5
+    # perde o registro da quinta página: ela precisa ser baixada de novo
+    (pasta / "parcial.jsonl").write_text("\n".join(linhas[:4]) + "\n" + linhas[4][:20], encoding="utf-8")
+    api = Api()
+    monkeypatch.setattr(bc, "buscar", api)
+    assert bc.coletar(agora=SEGUNDA + timedelta(days=10)) == 0
+    assert pasta_unica(raiz) == pasta
+    assert len(api.pedidos) == 180 and {q["end"] for q in api.pedidos} == {"202651"}
+    assert bc.conferir(pasta) == 184
+
+
+def test_tempo_esgotado(raiz, monkeypatch):
+    api = Api()
+    monkeypatch.setattr(bc, "buscar", api)
+    relogio = iter(range(0, 6000, 20))
+    assert bc.coletar(max_minutos=1, agora=SEGUNDA, relogio=lambda: next(relogio)) == bc.TEMPO_ESGOTADO
+    assert 0 < len(api.pedidos) < 184 and not (pasta_unica(raiz) / "manifesto.json").exists()
+
+
+def test_total_que_nao_bate(raiz, monkeypatch):
+    api = Api()
+    monkeypatch.setattr(bc, "buscar", lambda u, h=None: api(u, h).replace(b'"total_items": ', b'"total_items": 1'))
+    with pytest.raises(ValueError, match="total informado"):
+        bc.coletar(agora=SEGUNDA)
+    assert not (pasta_unica(raiz) / "manifesto.json").exists()
+
+
+def test_janela_e_trava_nao_pedem_nada(raiz, monkeypatch):
+    api = Api()
+    monkeypatch.setattr(bc, "buscar", api)
+    assert bc.coletar(agora=datetime(2026, 12, 29, 12, 0)) == bc.NA_JANELA
+    monkeypatch.setattr(bc, "travar", lambda pasta: None)
+    assert bc.coletar(agora=SEGUNDA) == bc.OCUPADO
+    assert api.pedidos == []
+
+
+@pytest.mark.parametrize("quando, esperado", [
+    (datetime(2026, 12, 29, 11, 29), False), (datetime(2026, 12, 29, 11, 30), True),
+    (datetime(2026, 12, 29, 12, 30), True), (datetime(2026, 12, 29, 12, 31), False),
+    (datetime(2026, 12, 30, 12, 0), False),
+])
+def test_em_janela(quando, esperado):
+    assert bc.em_janela(quando) is esperado
+
+
+def test_calendario_igual_ao_do_projeto():
+    dia = date(2010, 1, 1)
+    while dia < date(2027, 2, 1):
+        ano, se = semana_de(dia)
+        assert bc.epiweek(dia) == ano * 100 + se
+        dia += timedelta(days=1)
+    todas = bc.semanas(201001, 202651)
+    assert {201453, 202053, 202553} <= set(todas) and 202453 not in todas
