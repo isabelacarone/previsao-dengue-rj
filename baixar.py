@@ -1,6 +1,7 @@
-"""Baixa os dados brutos da sonda. Uso: python baixar.py casos|clima|semanal|historico
+"""Baixa os dados brutos da sonda. Uso: python baixar.py casos|clima|semanal|historico|populacao
 "semanal" guarda a versão de hoje dos casos nos 92 municípios do RJ, porque a API não devolve versões antigas.
 "historico" guarda dengue desde 2010 nos 92 municípios; quem não tiver resposta válida vai para falhas.json.
+"populacao" guarda as estimativas e os Censos do IBGE para os municípios do RJ.
 Cada execução cria uma pasta nova com a data do download; nada é sobrescrito."""
 import csv, hashlib, json, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -101,8 +102,24 @@ def clima(pasta):
     with ThreadPoolExecutor(1) as ex:
         return [r for lista in ex.map(um, MUNICIPIOS.items()) for r in lista]
 
+def populacao(pasta):
+    # estimativas não existem para 2010, 2022 e 2023; 2009 cobre as semanas até sair o Censo 2010
+    tabelas = {"estimativas": (6579, f"2009|2011-2021|2024-{datetime.now().year}", 9324, ""),
+               "censo2010": (202, "2010", 93, "&classificacao=" + urllib.parse.quote("2[0]|1[0]")),
+               "censo2022": (4714, "2022", 93, "")}
+    itens = []
+    for nome, (agregado, periodos, variavel, extra) in tabelas.items():
+        url = (f"https://servicodados.ibge.gov.br/api/v3/agregados/{agregado}/periodos/{urllib.parse.quote(periodos)}"
+               f"/variaveis/{variavel}?localidades={urllib.parse.quote('N6[N3[33]]')}{extra}")
+        corpo = buscar(url)
+        if len(json.loads(corpo)[0]["resultados"][0]["series"]) != 92:
+            raise ValueError(f"{nome}: esperava 92 municípios")
+        itens.append(salvar(pasta, f"{nome}.json", url, corpo))
+    return itens
+
 FONTES = {"casos": (casos, "infodengue"), "clima": (clima, "mosqlimate-era5"),
-          "semanal": (semanal, "infodengue-semanal"), "historico": (historico, "infodengue-historico")}
+          "semanal": (semanal, "infodengue-semanal"), "historico": (historico, "infodengue-historico"),
+          "populacao": (populacao, "ibge-populacao")}
 
 def executar(alvo):
     if alvo == "clima":
@@ -117,5 +134,5 @@ def executar(alvo):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in FONTES:
-        sys.exit("Uso: python baixar.py casos|clima|semanal|historico")
+        sys.exit("Uso: python baixar.py casos|clima|semanal|historico|populacao")
     executar(sys.argv[1])
