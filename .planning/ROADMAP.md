@@ -33,7 +33,7 @@ O projeto começa pelos dados, porque são eles que dizem se dá para continuar.
 Plans:
 **Wave 1**
 
-- [ ] 01-01-PLAN.md — Ambiente, regra de seguir ou parar e histórico dos 92
+- [x] 01-01-PLAN.md — Ambiente, regra de seguir ou parar e histórico dos 92
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -127,7 +127,7 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Base única | 0/5 | Not started | - |
+| 1. Base única | 1/5 | In Progress|  |
 | 2. Referências e avaliação no tempo | 0/TBD | Not started | - |
 | 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
