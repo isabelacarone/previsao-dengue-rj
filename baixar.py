@@ -1,6 +1,7 @@
-"""Baixa os dados brutos da sonda. Uso: python baixar.py casos|clima
+"""Baixa os dados brutos da sonda. Uso: python baixar.py casos|clima|semanal
+"semanal" guarda a versão de hoje dos casos nos 92 municípios do RJ, porque a API não devolve versões antigas.
 Cada execução cria uma pasta nova com a data do download; nada é sobrescrito."""
-import hashlib, json, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import csv, hashlib, json, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,15 +50,25 @@ def salvar(pasta, nome, url, corpo):
     return {"arquivo": nome, "url": url, "bytes": len(corpo), "sha256": hashlib.sha256(corpo).hexdigest(),
             "baixado_em": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
-def casos(pasta):
+def casos(pasta, ano_ini=2025, ano_fim=2026, municipios=MUNICIPIOS, paralelos=3):
     def um(item):
         nome, geo, doenca = item
-        q = dict(geocode=geo, disease=doenca, format="csv", ew_start=1, ew_end=53, ey_start=2025, ey_end=2026)
+        q = dict(geocode=geo, disease=doenca, format="csv", ew_start=1, ew_end=53, ey_start=ano_ini, ey_end=ano_fim)
         url = "https://info.dengue.mat.br/api/alertcity?" + urllib.parse.urlencode(q)
-        return salvar(pasta, f"{doenca}_{nome}_{geo}.csv", url, buscar(url))
-    itens = [(n, g, d) for n, g in MUNICIPIOS.items() for d in ("dengue", "chikungunya")]
-    with ThreadPoolExecutor(3) as ex:
+        corpo = buscar(url)
+        # a API responde 200 mesmo com erro; sem esta checagem a cópia ruim passaria por boa
+        if not corpo.startswith(b"data_iniSE") or corpo.count(b"\n") < 2:
+            raise ValueError(f"resposta inesperada de {url}: {corpo[:200]!r}")
+        return salvar(pasta, f"{doenca}_{nome}_{geo}.csv", url, corpo)
+    itens = [(n, g, d) for n, g in municipios.items() for d in ("dengue", "chikungunya")]
+    with ThreadPoolExecutor(paralelos) as ex:
         return list(ex.map(um, itens))
+
+def semanal(pasta):
+    ano = datetime.now().year  # as revisões passam de 52 semanas, então cobre os 2 anos anteriores
+    with open(RAIZ / "municipios_rj.csv", encoding="utf-8") as f:
+        municipios = {l["slug"]: int(l["geocodigo"]) for l in csv.DictReader(f)}
+    return casos(pasta, ano - 2, ano, municipios, paralelos=1)  # um pedido por vez, para não pesar na API
 
 def clima(pasta):
     cab = {"X-UID-Key": chave()}
@@ -76,15 +87,15 @@ def clima(pasta):
         return [r for lista in ex.map(um, MUNICIPIOS.items()) for r in lista]
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["casos"], ["clima"]):
-        sys.exit("Uso: python baixar.py casos|clima")
+    if sys.argv[1:] not in (["casos"], ["clima"], ["semanal"]):
+        sys.exit("Uso: python baixar.py casos|clima|semanal")
     alvo = sys.argv[1]
     if alvo == "clima":
         chave()
-    fonte = {"casos": "infodengue", "clima": "mosqlimate-era5"}[alvo]
+    fonte = {"casos": "infodengue", "clima": "mosqlimate-era5", "semanal": "infodengue-semanal"}[alvo]
     pasta = RAIZ / "dados" / "brutos" / fonte / datetime.now().strftime("%Y-%m-%d_%H%M%S")
     pasta.mkdir(parents=True, exist_ok=False)
-    itens = {"casos": casos, "clima": clima}[alvo](pasta)
+    itens = {"casos": casos, "clima": clima, "semanal": semanal}[alvo](pasta)
     with open(pasta / "manifesto.json", "x", encoding="utf-8") as f:
         json.dump(itens, f, ensure_ascii=False, indent=1)
     print(pasta.relative_to(RAIZ), len(itens), "arquivos")
