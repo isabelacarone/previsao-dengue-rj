@@ -31,10 +31,9 @@ A dengue segue. A chikungunya fica de fora por enquanto, porque tem semanas zera
 
 ## Como rodar
 
-Precisa de Python 3 e de mais nada: os scripts usam só a biblioteca padrão. O clima exige uma chave gratuita do [Mosqlimate](https://mosqlimate.org/profile/auth).
+Precisa de Python 3 e de mais nada: os scripts usam só a biblioteca padrão. O clima exige uma chave gratuita do [Mosqlimate](https://mosqlimate.org/profile/auth), em um arquivo `.env` na raiz do projeto com a linha `MOSQLIMATE_API_KEY=sua-chave`. O Git ignora esse arquivo.
 
 ```bash
-cp .env.example .env        # preencha MOSQLIMATE_API_KEY
 python baixar.py casos      # InfoDengue, não precisa de chave
 python baixar.py clima      # Mosqlimate, leva alguns minutos por causa do limite de pedidos
 python medir_casos.py

@@ -11,7 +11,7 @@ INICIO, FIM = "2024-12-29", "2026-12-26"  # SE 202501 a 202651: 104 semanas comp
 
 def chave():
     if not (RAIZ / ".env").exists():
-        sys.exit("Crie o .env a partir do .env.example e preencha MOSQLIMATE_API_KEY")
+        sys.exit("Crie um arquivo .env com a linha MOSQLIMATE_API_KEY=sua-chave")
     for linha in (RAIZ / ".env").read_text(encoding="utf-8-sig").splitlines():
         nome, _, valor = linha.partition("=")
         if nome.strip() == "MOSQLIMATE_API_KEY" and valor.strip():
