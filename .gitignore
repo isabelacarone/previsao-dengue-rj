@@ -5,3 +5,7 @@
 dados/
 
 __pycache__/
+
+# ambiente local
+.venv/
+.pytest_cache/
