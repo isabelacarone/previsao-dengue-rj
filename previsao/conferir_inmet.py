@@ -147,7 +147,7 @@ def gerar(raiz=RAIZ):
         estacoes = listar(zips)
         for geo, (nome, *_) in MUNICIPIOS.items():
             e, distancia, valores, rejeitadas = escolher(geo, estacoes, semanas)
-            puladas = "; ".join(f"{n} ({d:.0f} km, {c:.0%} das semanas)" for n, d, c in rejeitadas) or "nenhuma"
+            puladas = "; ".join(f"{n} ({d:.0f} km, {c:.1%} das semanas)" for n, d, c in rejeitadas) or "nenhuma"
             if e is None:
                 resumo.append([nome, "não conferido", "", ""])
                 blocos.append(f"## {nome}\n\nNão conferido: nenhuma estação com cobertura. Puladas: {puladas}.\n")
