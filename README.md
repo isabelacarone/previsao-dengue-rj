@@ -27,7 +27,7 @@ A dengue segue. A chikungunya fica de fora por enquanto, porque tem semanas zera
 - As semanas mais recentes vêm incompletas por atraso de notificação.
 - Um zero pode ser semana sem casos ou semana sem notificação. A API não diferencia.
 - Três municípios não representam os 92 do estado.
-- O clima vem de reanálise (ERA5-Land) e ainda não foi comparado com estações do INMET.
+- O clima vem de reanálise (ERA5-Land): é a média de uma área, e não a medida de uma estação.
 
 ## Como rodar
 
