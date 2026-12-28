@@ -36,15 +36,21 @@ Precisa de Python 3 e de mais nada: os scripts usam só a biblioteca padrão. O 
 ```bash
 python baixar.py casos      # InfoDengue, não precisa de chave
 python baixar.py clima      # Mosqlimate, leva alguns minutos por causa do limite de pedidos
+python baixar.py semanal    # casos dos 92 municípios, uns 5 minutos
 python medir_casos.py
 python medir_clima.py
 ```
 
 Cada download cria uma pasta nova em `dados/brutos/`, com data, hora e um manifesto com a URL e o hash dos arquivos. Nada é sobrescrito. Como as fontes revisam os números, um download novo pode dar resultados diferentes dos da tabela.
 
+### Cópia semanal
+
+O modo `semanal` guarda os casos do ano atual e dos dois anteriores como estavam no dia do download. A primeira cópia é de 28/12/2026 e as seguintes rodam toda terça, para que o modelo possa ser testado só com o que se sabia em cada data.
+
 ## Dados
 
 - **Casos:** [InfoDengue](https://info.dengue.mat.br/), da Fiocruz e da FGV.
+- **Lista de municípios:** API de localidades do IBGE.
 - **Clima:** ERA5, do Copernicus, pela API do [Mosqlimate](https://api.mosqlimate.org/docs/).
 
 Os dados brutos não estão neste repositório porque ainda não confirmei se a licença permite republicar. Os scripts baixam tudo direto da fonte.
