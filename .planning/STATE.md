@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Waiting for review of differences (01-05, task 3)
+stopped_at: Phase 1 executed, verifying
 last_updated: "2026-12-28T21:56:04.375Z"
 last_activity: 2026-12-28
 progress:
@@ -73,7 +73,7 @@ None yet.
 ### Blockers/Concerns
 
 - [Phase 4] Licença do InfoDengue e do Mosqlimate não confirmada. Bloqueia a publicação de dados e resultados, mas não o trabalho local. O pedido é redigido na fase 1
-- [Phase 1] Histórico longo verificado só em Natividade. Faltam os outros 91 municípios. Se não der para testar as três temporadas, o projeto para e a usuária decide
+- [Phase 2] O SINAN público não traz os casos descartados. Decidir entre `casos` e `casprov` antes do primeiro cálculo de erro
 - [Phase 2] Os cenários de atraso se apoiam em números de 2011 a 2016, só da cidade do Rio. O atraso atual no estado não foi medido
 - [Phase 2] A primeira coleta semanal automática está marcada para 2026-12-29 e ainda não foi vista rodando. O teste real depende dela
 - [Phase 3] MODEL-06 depende do clima dos 92 municípios. Só 3 foram baixados. A coleta passou a ser semanal, por escolha da usuária
@@ -89,5 +89,5 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-28T16:55:40.616Z
-Stopped at: Waiting for review of differences (01-05, task 3)
+Stopped at: Phase 1 executed, verifying
 Resume file: .planning/phases/01-base-nica/01-CONTEXT.md

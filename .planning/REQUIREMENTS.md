@@ -14,8 +14,8 @@
 - [x] **DADOS-03**: O clima semanal dos 92 está baixado, em coleta que retoma de onde parou e respeita o limite do Mosqlimate
 - [x] **DADOS-04**: Cada município tem população por ano, com a fonte e a regra para anos sem estimativa registradas
 - [x] **DADOS-05**: Uma base única tem uma linha por município e semana, com casos, clima e população, inclui a SE 53 e separa "zero" de "semana ausente"
-- [ ] **DADOS-06**: Uma amostra dos casos foi conferida com o SINAN e uma do clima com o INMET, com as diferenças registradas
-- [ ] **DADOS-07**: O pedido de licença ao InfoDengue e ao Mosqlimate está redigido para a usuária enviar, e a resposta fica registrada
+- [x] **DADOS-06**: Uma amostra dos casos foi conferida com o SINAN e uma do clima com o INMET, com as diferenças registradas
+- [x] **DADOS-07**: O pedido de licença ao InfoDengue e ao Mosqlimate está redigido para a usuária enviar, e a resposta fica registrada
 
 ### Avaliação
 
@@ -72,8 +72,8 @@
 | DADOS-03 | Phase 1 | Complete |
 | DADOS-04 | Phase 1 | Complete |
 | DADOS-05 | Phase 1 | Complete |
-| DADOS-06 | Phase 1 | Pending |
-| DADOS-07 | Phase 1 | Pending |
+| DADOS-06 | Phase 1 | Complete |
+| DADOS-07 | Phase 1 | Complete |
 | AVAL-01 | Phase 2 | Pending |
 | AVAL-02 | Phase 2 | Pending |
 | AVAL-03 | Phase 2 | Pending |

@@ -8,7 +8,7 @@ O projeto começa pelos dados, porque são eles que dizem se dá para continuar.
 
 ## Phases
 
-- [ ] **Phase 1: Base única** - Histórico, clima e população dos 92 municípios em uma base conferida, com decisão de seguir ou parar
+- [x] **Phase 1: Base única** - Histórico, clima e população dos 92 municípios em uma base conferida, com decisão de seguir ou parar (completed 2026-12-28)
 - [ ] **Phase 2: Referências e avaliação no tempo** - Três referências avaliadas em três temporadas, com atraso simulado e início do teste real
 - [ ] **Phase 3: Modelos com intervalo de incerteza** - LightGBM e AutoARIMA comparados com as referências, com e sem tratamento do atraso e com e sem clima
 - [ ] **Phase 4: Resultados, limitações e reprodução** - Tabelas de erro, README e um comando que refaz tudo
@@ -49,7 +49,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 01-05-PLAN.md — Conferência com SINAN e INMET e revisão da usuária
+- [x] 01-05-PLAN.md — Conferência com SINAN e INMET e revisão da usuária
 
 **Ordem e ponto de decisão:**
 
@@ -127,7 +127,7 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Base única | 4/5 | In Progress|  |
+| 1. Base única | 5/5 | Complete   | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 0/TBD | Not started | - |
 | 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
