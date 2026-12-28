@@ -8,7 +8,7 @@
 
 Dizer se há dados para testar 2023-24, 2024-25 e 2025-26 e entregar uma base única e conferida dos 92 municípios, com casos, clima e população por semana (DADOS-01 a DADOS-07). Atraso simulado, referências, métricas e modelos ficam para as fases 2 e 3.
 
-**Autorização:** a usuária aprovou só a discussão. Planejar, executar e iniciar qualquer download dependem de novo pedido dela. Push também.
+**Autorização:** a usuária aprovou a discussão e o planejamento. Executar e iniciar qualquer download dependem de novo pedido dela. Push também.
 
 </domain>
 
@@ -16,7 +16,7 @@ Dizer se há dados para testar 2023-24, 2024-25 e 2025-26 e entregar uma base ú
 ## Implementation Decisions
 
 ### Seguir ou parar (DADOS-02)
-- **D-01:** O projeto segue se pelo menos 83 dos 92 municípios (90%) passarem. Um município passa quando tem 2023-24, 2024-25 e 2025-26 com até 2 semanas ausentes em cada uma e mais 3 temporadas anteriores para treinar. O corte é escolha do projeto, sem referência externa.
+- **D-01:** O projeto segue se pelo menos 83 dos 92 municípios (90%) passarem. Um município passa quando tem 2023-24, 2024-25 e 2025-26 com até 2 semanas ausentes em cada uma e também 2020-21, 2021-22 e 2022-23, para treinar, com a mesma tolerância. As temporadas de treino foram confirmadas pela usuária em 2026-12-28, antes do relatório. O corte é escolha do projeto, sem referência externa.
 - **D-02:** Quem não passar continua na base, marcado. Não é excluído.
 - **D-03:** Se menos de 83 passarem, o trabalho para e a usuária decide. O critério não muda depois de ver o relatório.
 - **D-04:** O relatório sai antes de começar o clima, a população e a conferência. O pedido de licença não precisa esperar.
@@ -24,12 +24,12 @@ Dizer se há dados para testar 2023-24, 2024-25 e 2025-26 e entregar uma base ú
 ### Coleta do clima (DADOS-03)
 - **D-05:** A coleta roda no mini PC (acesso em `dados/notas-locais.md`), não neste computador.
 - **D-06:** O `.env` com a chave já está no mini PC desde 2026-12-28, colocado a pedido da usuária. O agente não exibe a chave nem a grava em log, manifesto ou commit.
-- **D-07:** A coleta retoma de onde parou, espera 62 s no 429 e não pode atrapalhar a cópia semanal de terça às 12h.
+- **D-07:** A coleta é do clima semanal (`climate-weekly`), escolha da usuária em 2026-12-28 no lugar do diário. Ela retoma de onde parou, espera 62 s no 429 e não pode atrapalhar a cópia semanal de terça às 12h.
 - **D-08:** O período é o mesmo do histórico de casos, desde 2010.
 
 ### Conferência com outras fontes (DADOS-06)
 - **D-09:** Casos: Rio de Janeiro, Volta Redonda e Natividade, em 2024 e 2025, contra o SINAN.
-- **D-10:** Clima: os mesmos municípios e anos, contra a estação do INMET mais próxima que tenha dados. Registrar qual estação e a distância. Não foi verificado se há estação em cada município.
+- **D-10:** Clima: os mesmos municípios e anos, comparados por semana, contra a estação do INMET mais próxima que tenha dados. Registrar qual estação e a distância. Não foi verificado se há estação em cada município.
 - **D-11:** A conferência registra as diferenças. Ela não corrige a base nem para o projeto sozinha; diferença grande vai para a usuária decidir.
 
 ### Pedido de licença (DADOS-07)
@@ -99,7 +99,7 @@ Escolhas propostas por Claude, com base na pesquisa. A usuária não foi pergunt
 ## Specific Ideas
 
 - O histórico de casos é urgente: a API sobrescreve, e a cópia semanal só cobre do penúltimo ano em diante.
-- A estimativa do clima é de cerca de 5.700 pedidos e 10 horas. Testar primeiro se a API aceita páginas com mais de 100 dias.
+- O clima semanal pede cerca de 280 páginas, ou meia hora no limite observado (cálculo, não medido). O endpoint não informa o dia de início da semana nem quantos dias entraram em cada uma. O clima diário de 3 municípios, já baixado pela sonda, serve para conferir isso.
 - Conferir na documentação original se o clima é ERA5 ou ERA5-Land, antes de repetir o nome no README.
 
 </specifics>
@@ -108,6 +108,7 @@ Escolhas propostas por Claude, com base na pesquisa. A usuária não foi pergunt
 ## Deferred Ideas
 
 - Atualizar o clima toda semana pelo mini PC: útil para o teste real, a decidir na fase 2.
+- Clima diário dos 92 municípios (cerca de 10 horas): trocado pelo semanal.
 - Conferir o total anual dos 92 municípios com o SINAN: opção não escolhida nesta fase.
 
 </deferred>

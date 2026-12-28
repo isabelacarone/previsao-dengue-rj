@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Ready to discuss
-stopped_at: Phase 1 context gathered
-last_updated: "2026-12-28T16:55:40.633Z"
-last_activity: 2026-12-28 - Roadmap aprovado, com 27 de 27 requisitos mapeados
+status: executing
+stopped_at: Phase 1 planned, waiting for approval to execute
+last_updated: "2026-12-28T17:25:24.104Z"
+last_activity: 2026-12-28 -- Phase 1 planning complete
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 0
+  total_plans: 5
   completed_plans: 0
   percent: 0
 ---
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 1 of 4 (Base única)
-Plan: 0 of TBD in current phase
-Status: Ready to discuss
-Last activity: 2026-12-28 - Roadmap aprovado, com 27 de 27 requisitos mapeados
+Plan: 0 of 5 in current phase
+Status: Ready to execute
+Last activity: 2026-12-28 -- Phase 1 planning complete
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -76,7 +76,7 @@ None yet.
 - [Phase 1] Histórico longo verificado só em Natividade. Faltam os outros 91 municípios. Se não der para testar as três temporadas, o projeto para e a usuária decide
 - [Phase 2] Os cenários de atraso se apoiam em números de 2011 a 2016, só da cidade do Rio. O atraso atual no estado não foi medido
 - [Phase 2] A primeira coleta semanal automática está marcada para 2026-12-29 e ainda não foi vista rodando. O teste real depende dela
-- [Phase 3] MODEL-06 depende do clima dos 92 municípios. Só 3 foram baixados. A coleta é demorada e pode correr durante a fase 2
+- [Phase 3] MODEL-06 depende do clima dos 92 municípios. Só 3 foram baixados. A coleta passou a ser semanal, por escolha da usuária
 
 ## Deferred Items
 
@@ -89,5 +89,5 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-28T16:55:40.616Z
-Stopped at: Phase 1 context gathered
+Stopped at: Phase 1 planned, waiting for approval to execute
 Resume file: .planning/phases/01-base-nica/01-CONTEXT.md

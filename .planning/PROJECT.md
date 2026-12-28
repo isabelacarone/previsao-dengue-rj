@@ -98,6 +98,7 @@ Uma avaliação honesta: a previsão de cada data usa só o que se sabia naquela
 | Pesquisa de domínio antes dos requisitos | Escolha da usuária em 2026-12-28 | — Pending |
 | Alvo: casos notificados (`casos`) | É a série medida na sonda; os prováveis dependem de descarte posterior (suposição). A fase 1 mede `casprov` para comparar | — Pending |
 | Temporada da SE 41 à SE 40 | Recorte do desafio Infodengue-Mosqlimate | — Pending |
+| Clima semanal, e não diário | Escolha da usuária em 2026-12-28: coleta de minutos em vez de cerca de 10 horas (estimativas) | — Pending |
 | Conferir amostra com SINAN e INMET na fase 1 | Pedido da issue 6, mantido pela usuária em 2026-12-28 | — Pending |
 | `.planning/` publicado, com `commit_docs: true` | Escolha da usuária em 2026-12-28, no lugar da decisão anterior de deixar local | — Pending |
 

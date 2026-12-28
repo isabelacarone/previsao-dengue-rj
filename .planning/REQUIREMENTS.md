@@ -11,7 +11,7 @@
 
 - [ ] **DADOS-01**: O histórico completo de dengue dos 92 municípios, desde 2010 ou desde quando houver, está baixado em pasta datada, com manifesto. Vem primeiro porque a API sobrescreve e a cópia semanal só cobre os dois anos anteriores
 - [ ] **DADOS-02**: Um relatório diz, por município, quais anos existem, quantas semanas faltam e se dá para testar 2023-24, 2024-25 e 2025-26. O relatório também compara `casos` (notificados, o alvo do v1) com `casprov` (prováveis) por ano. Se não der para testar as três, o projeto para e a usuária decide
-- [ ] **DADOS-03**: O clima diário dos 92 está baixado, em coleta que retoma de onde parou e respeita o limite do Mosqlimate
+- [ ] **DADOS-03**: O clima semanal dos 92 está baixado, em coleta que retoma de onde parou e respeita o limite do Mosqlimate
 - [ ] **DADOS-04**: Cada município tem população por ano, com a fonte e a regra para anos sem estimativa registradas
 - [ ] **DADOS-05**: Uma base única tem uma linha por município e semana, com casos, clima e população, inclui a SE 53 e separa "zero" de "semana ausente"
 - [ ] **DADOS-06**: Uma amostra dos casos foi conferida com o SINAN e uma do clima com o INMET, com as diferenças registradas
