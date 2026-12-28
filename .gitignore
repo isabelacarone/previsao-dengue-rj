@@ -1,0 +1,7 @@
+# chave de API
+.env
+
+# dados baixados: licença de republicação não confirmada
+dados/
+
+__pycache__/
