@@ -211,6 +211,17 @@ def test_fontes_lidas(dados):
     assert fontes[f"infodengue-semanal/{COPIA}"] == hashlib.sha256(manifesto.read_bytes()).hexdigest()
 
 
+def test_fontes_incluem_as_copias_lidas_em_datas_anteriores(dados):
+    copia(dados)
+    copia(dados, "2027-01-05_120000")
+    t, antiga = date(2027, 1, 5), f"infodengue-semanal/{COPIA}"
+    a = Arquivo(dados)
+    assert antiga not in a.fontes(t)
+    a.valor(RIO, date(2026, 12, 13), date(2026, 12, 29))
+    assert {antiga, "infodengue-semanal/2027-01-05_120000"} <= set(a.fontes(t))
+    assert antiga not in a.com(semente=1).fontes(t)  # outra configuração começa sem leituras
+
+
 def test_clima_respeita_a_versao_e_a_margem(dados):
     # retomada: o nome da pasta é anterior ao dia em que a coleta terminou
     pasta = coleta_de_clima(dados, "2027-01-04_100000", 2.0, baixado_em="2027-01-12T03:00:00+00:00")

@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from previsao import atraso, clima, protocolo
-from previsao.calendario import SEMANA, grade, semana_de
+from previsao.calendario import INICIO_HISTORICO, SEMANA, grade, semana_de
 from previsao.relatorio_dados import ler_historico, ler_serie, ultima_semana_completa
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -63,6 +63,7 @@ class Arquivo:
         if cenario not in (*self.protocolo["atraso"]["cenarios"], "revisado"):
             raise ValueError(f"cenário desconhecido: {cenario}")
         self.cenario, self.semente, self._sorteios = cenario, semente, {}
+        self._copias_lidas = set()
         self._curva = None if cenario == "revisado" else atraso.curva(self.protocolo, cenario)
 
     def com(self, cenario=None, semente=None):
@@ -79,9 +80,12 @@ class Arquivo:
     def _historico(self):
         return self._ler("historico", lambda: ler_historico(self.historico))
 
-    def _copia(self, t):
-        """Pasta da cópia completa mais recente datada até t, ou None."""
-        return self._ler(("copia", t), lambda: self._escolher_copia(t))
+    def copia(self, t):
+        """Pasta da cópia completa mais recente datada até t, ou None. Fica anotada para as fontes."""
+        pasta = self._ler(("copia", t), lambda: self._escolher_copia(t))
+        if pasta:
+            self._copias_lidas.add(pasta)
+        return pasta
 
     def _escolher_copia(self, t):
         pastas = self._ler("copias", lambda: sorted(p.parent for p in self.copias.glob("*/manifesto.json")))
@@ -109,6 +113,10 @@ class Arquivo:
     def _na_janela(self, pasta, domingo):
         return pasta is not None and semana_de(domingo)[0] >= int(pasta.name[:4]) - 2
 
+    def inicio(self, geo):
+        """Domingo da primeira semana do município no histórico. Antes dela não há o que procurar."""
+        return self._ler(("inicio", geo), lambda: min(self._historico().get(geo, {}), default=INICIO_HISTORICO))
+
     def total(self, geo, domingo):
         """Total do histórico, a verdade do passado. Serve para pontuar, nunca para prever."""
         linha = self._historico().get(geo, {}).get(domingo)
@@ -130,7 +138,7 @@ class Arquivo:
         referencia, sabado = sabado_ref(t), domingo + timedelta(days=6)
         if sabado > referencia:
             return None
-        copia = self._copia(t)
+        copia = self.copia(t)
         if self._na_janela(copia, domingo):
             linha = self._series_da_copia(copia).get(geo, {}).get(domingo)
             return linha[0] if linha else None
@@ -146,7 +154,7 @@ class Arquivo:
     def serie(self, geo, t):
         """{domingo: casos} conhecidos em t. Semana ausente não tem chave."""
         domingos = set(self._historico().get(geo, {}))
-        if copia := self._copia(t):
+        if copia := self.copia(t):
             domingos |= set(self._series_da_copia(copia).get(geo, {}))
         return {d: v for d in sorted(domingos) if (v := self.valor(geo, d, t)) is not None}
 
@@ -169,14 +177,19 @@ class Arquivo:
         return {(geo, d): v for (geo, d), v in linhas.items() if d + timedelta(days=6) <= corte}
 
     def fontes(self, t):
-        """{fonte/pasta: sha256 do manifesto} do que vale em t."""
-        pastas = [(FONTE_HISTORICO, self.historico), (FONTE_COPIAS, self._copia(t)), (FONTE_CLIMA, self._clima(t))]
+        """{fonte/pasta: sha256 do manifesto} do que vale em t e das cópias que esta instância já leu.
+
+        Quem consulta datas anteriores a t lê cópias mais antigas, que também entram no registro.
+        """
+        self.copia(t)
+        pastas = [(FONTE_HISTORICO, self.historico), *((FONTE_COPIAS, p) for p in sorted(self._copias_lidas)),
+                  (FONTE_CLIMA, self._clima(t))]
         return {f"{fonte}/{p.name}": hashlib.sha256((p / "manifesto.json").read_bytes()).hexdigest()
                 for fonte, p in pastas if p}
 
     def origem(self, domingo, t):
         """De onde sai, em t, o valor dessa semana."""
-        copia = self._copia(t)
+        copia = self.copia(t)
         if self._na_janela(copia, domingo):
             return f"cópia {copia.name}"
         if copia:
