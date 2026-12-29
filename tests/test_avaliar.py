@@ -1,14 +1,25 @@
 import csv
 import gzip
+import hashlib
 import json
 from collections import Counter
 from datetime import date, timedelta
 
 import pytest
-from test_referencias import ANGRA, MUNICIPIOS, RIO, SEMANAS, TOTAIS, ZEROS, historico
+from test_referencias import (
+    ANGRA,
+    MUNICIPIOS,
+    RIO,
+    SEMANAS,
+    TOTAIS,
+    ZEROS,
+    copia,
+    historico,
+)
 
-from previsao import avaliar, metricas, protocolo
-from previsao.calendario import SEMANA, semanas_da_temporada
+from previsao import avaliar, metricas, prever, protocolo
+from previsao.arquivo import sabado_ref
+from previsao.calendario import SEMANA, grade, semanas_da_temporada
 from previsao.referencias import NOMES
 
 NIVEIS = protocolo.NIVEIS
@@ -141,3 +152,112 @@ def test_codigo_que_muda_durante_a_rodada_nao_publica(dados, tmp_path):
     assert rodar(dados, tmp_path, cenarios=["central"], sementes=[0], temporadas=["2025-26"],
                  proveniencia=lambda: next(registros)) == 5
     assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+# Teste real
+
+PRIMEIRA = date(2027, 1, 5)
+ALVO = date(2027, 1, 9)  # sábado do alvo h = 1 da primeira terça
+SEMANAS_REAIS = grade(date(2026, 1, 4), date(2027, 3, 28))
+
+
+def serie(casos):
+    return dict.fromkeys(SEMANAS_REAIS, casos)
+
+
+def prever_na_mao(pasta, t=PRIMEIRA, municipios=(RIO,), horizontes=(1,)):
+    """CSV e .json no formato de prever, com quantis 1 a 9."""
+    ref = sabado_ref(t)
+    pasta.mkdir(parents=True, exist_ok=True)
+    linhas = [",".join(prever.COLUNAS)]
+    for geo in municipios:
+        for h in horizontes:
+            for nome in NOMES:
+                linhas.append(",".join(map(str, [ref, t, nome, geo, h, ref + h * SEMANA, 5, *range(1, 10)])))
+    conteudo = ("\n".join(linhas) + "\n").encode()
+    (pasta / f"{ref}.csv").write_bytes(conteudo)
+    (pasta / f"{ref}.json").write_text(json.dumps({"sha256": hashlib.sha256(conteudo).hexdigest()}),
+                                       encoding="utf-8")
+
+
+@pytest.fixture
+def real(tmp_path):
+    return historico(tmp_path / "dados")
+
+
+def nota_real(dados, hoje, **opcoes):
+    assert avaliar.tempo_real(dados, hoje=hoje, **opcoes) == 0
+    pasta = dados / "derivados/avaliacao"
+    return ler(pasta / "tempo-real.csv"), (pasta / "tempo-real.md").read_text(encoding="utf-8")
+
+
+def fotografia(pasta):
+    return {p.name: p.read_bytes() for p in pasta.iterdir()}
+
+
+def test_alvo_com_9_semanas_fica_pendente(real):
+    prever_na_mao(real / "previsoes/tempo-real")
+    copia(real, "2027-03-16_120000", serie(12))  # 9 semanas depois do alvo
+    notas, texto = nota_real(real, date(2027, 3, 17))
+    assert notas == [] and "Semanas-alvo avaliadas: 0" in texto and "Semanas-alvo pendentes: 1" in texto
+
+
+def test_a_verdade_e_a_primeira_copia_com_10_semanas(real):
+    pasta = real / "previsoes/tempo-real"
+    prever_na_mao(pasta)
+    antes = fotografia(pasta)
+    copia(real, "2027-03-16_120000", serie(100))
+    copia(real, "2027-03-23_120000", serie(12))
+    notas, texto = nota_real(real, date(2027, 3, 24))
+    assert {l["copia_da_verdade"] for l in notas} == {"2027-03-23_120000"}
+    assert [l["referencia"] for l in notas] == list(NOMES)
+    assert float(notas[0]["wis"]) == pytest.approx(5.088889, abs=1e-6)
+    assert float(notas[0]["wis_log"]) == pytest.approx(0.526629, abs=1e-6)
+    assert "Semanas-alvo avaliadas: 1" in texto and texto.startswith("# Teste real")
+
+    copia(real, "2027-03-30_120000", serie(500))
+    assert nota_real(real, date(2027, 3, 31))[0] == notas
+    assert fotografia(pasta) == antes
+
+
+def test_alvo_ausente_na_verdade_e_contado_sem_nota(real):
+    prever_na_mao(real / "previsoes/tempo-real")
+    sem_o_alvo = {d: v for d, v in serie(12).items() if d != ALVO - SEIS}
+    copia(real, "2027-03-23_120000", sem_o_alvo)
+    copia(real, "2027-03-30_120000", serie(12))  # chegou depois: não vale
+    notas, texto = nota_real(real, date(2027, 3, 31))
+    assert notas == [] and "Alvos ausentes na cópia da verdade, sem nota: 1" in texto
+
+
+def test_lacunas_saem_no_relatorio_e_nada_e_recriado(real):
+    pasta = real / "previsoes/tempo-real"
+    prever_na_mao(pasta, date(2027, 1, 12))
+    antes = fotografia(pasta)
+    _, texto = nota_real(real, date(2027, 1, 27))
+    assert "2027-01-05, 2027-01-19, 2027-01-26" in texto
+    assert fotografia(pasta) == antes
+
+
+def test_previsoes_em_outra_pasta(real, tmp_path):
+    outra = tmp_path / "do-servidor"
+    prever_na_mao(outra)
+    _, texto = nota_real(real, date(2027, 1, 13), previsoes=outra)
+    assert "Previsões gravadas: 1" in texto and "2027-01-12" in texto and "2027-01-05" not in texto
+
+
+def test_sem_previsao_nenhuma(real):
+    notas, texto = nota_real(real, date(2026, 12, 29))
+    assert notas == [] and "Previsões gravadas: 0" in texto and "Semanas-alvo avaliadas: 0" in texto
+    assert not (real / "previsoes").exists()
+
+
+def test_csv_que_nao_confere_nao_recebe_nota(real):
+    pasta = real / "previsoes/tempo-real"
+    prever_na_mao(pasta)
+    with open(pasta / "2027-01-02.csv", "ab") as f:
+        f.write(b"\n")
+    copia(real, "2027-03-23_120000", serie(12))
+    assert avaliar.tempo_real(real, hoje=date(2027, 3, 24)) == 1
+    pasta_saida = real / "derivados/avaliacao"
+    assert ler(pasta_saida / "tempo-real.csv") == []
+    assert "2027-01-02.csv" in (pasta_saida / "tempo-real.md").read_text(encoding="utf-8")
