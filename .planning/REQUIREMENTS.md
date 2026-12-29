@@ -21,8 +21,8 @@
 
 - [x] **AVAL-01**: Uma única função devolve o que se sabia numa data, para casos e clima, e serve tanto ao passado quanto às cópias semanais reais
 - [x] **AVAL-02**: O atraso de notificação no passado é simulado em três cenários, fixados antes de ver qualquer erro de modelo
-- [ ] **AVAL-03**: Testes automáticos falham se a previsão usar dado posterior à data dela, com um caso proposital que precisa falhar
-- [ ] **AVAL-04**: As três referências (última semana, mesma semana do ano anterior e média histórica) geram os 9 quantis para 1 a 4 semanas
+- [x] **AVAL-03**: Testes automáticos falham se a previsão usar dado posterior à data dela, com um caso proposital que precisa falhar
+- [x] **AVAL-04**: As três referências (última semana, mesma semana do ano anterior e média histórica) geram os 9 quantis para 1 a 4 semanas
 - [ ] **AVAL-05**: O teste no tempo refaz a previsão semana a semana em 2023-24, 2024-25 e 2025-26, para os 92 municípios
 - [ ] **AVAL-06**: Cada previsão recebe WIS em casos e em log, e cobertura dos intervalos de 50% e 90%. O WIS relativo é a razão das somas, não a média das razões
 - [ ] **AVAL-07**: Toda semana, uma previsão feita com a cópia real daquela data é gravada e nunca sobrescrita, começando pelas referências
@@ -76,8 +76,8 @@
 | DADOS-07 | Phase 1 | Complete |
 | AVAL-01 | Phase 2 | Complete |
 | AVAL-02 | Phase 2 | Complete |
-| AVAL-03 | Phase 2 | Pending |
-| AVAL-04 | Phase 2 | Pending |
+| AVAL-03 | Phase 2 | Complete |
+| AVAL-04 | Phase 2 | Complete |
 | AVAL-05 | Phase 2 | Pending |
 | AVAL-06 | Phase 2 | Pending |
 | AVAL-07 | Phase 2 | Pending |

@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-12-29T18:33:53.838Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-12-29T18:55:06.871Z"
 last_activity: 2026-12-29
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 8
+  completed_plans: 9
   percent: 25
 ---
 
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 02 (refer-ncias-e-avalia-o-no-tempo) — EXECUTING
-Plan: 4 of 7
+Plan: 5 of 7
 Status: Ready to execute
 Last activity: 2026-12-29
 
-Progress: [███████░░░] 67%
+Progress: [████████░░] 75%
 
 ## Performance Metrics
 
@@ -55,6 +55,7 @@ Progress: [███████░░░] 67%
 | Phase 02 P01 | 4min | 2 tasks | 5 files |
 | Phase 02 P02 | 10min | 2 tasks | 4 files |
 | Phase 02 P03 | 7min | 2 tasks | 5 files |
+| Phase 02 P04 | 35min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -71,6 +72,7 @@ Recent decisions affecting current work:
 - [Phase 02-01]: Protocolo da avaliação congelado em commit próprio, sem push; última semana ausente só no cenário lento e mediana igual ao número visto
 - [Phase 02-02]: Clima semanal baixa o período inteiro em pasta nova; retomar uma coleta antiga exige uma segunda execução
 - [Phase 02-03]: Leitura por data: a semana em curso no download do histórico não aparece, e com cópia real o cenário não muda o que se vê
+- [Phase 02-04]: Referências só contam o erro de alvo com idade 10 até a data; o modo real de prever não grava antes da primeira terça; fontes inclui as cópias lidas
 
 ### Pending Todos
 
@@ -92,6 +94,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-29T18:33:53.817Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-12-29T18:55:06.811Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None
