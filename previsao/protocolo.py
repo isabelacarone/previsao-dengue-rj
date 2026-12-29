@@ -7,7 +7,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 NIVEIS = (0.025, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.975)
-VIGIADOS = ("previsao", "protocolo.toml", "baixar.py")
+VIGIADOS = ("previsao", "protocolo.toml", "baixar.py", "municipios_rj.csv")
 
 
 def carregar(raiz=RAIZ):

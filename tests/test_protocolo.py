@@ -21,6 +21,7 @@ def repositorio(raiz, fim_de_linha=b"\n"):
     (raiz / "previsao").mkdir(parents=True)
     (raiz / "previsao/modulo.py").write_bytes(b"X = 1\n")
     (raiz / "baixar.py").write_bytes(b"Y = 1\n")
+    (raiz / "municipios_rj.csv").write_bytes(b"slug,geocodigo\n")
     (raiz / "protocolo.toml").write_bytes(fim_de_linha.join([b"versao = 1", b'alvo = "casos"', b""]))
     git(raiz, "init", "-q")
     commitar(raiz, "inicial")
@@ -60,7 +61,7 @@ def test_proveniencia_com_tudo_commitado(tmp_path):
 
 
 @pytest.mark.parametrize("caminho", ["previsao/modulo.py", "previsao/novo.py", "previsao/sub/novo.py",
-                                     "protocolo.toml", "baixar.py"])
+                                     "protocolo.toml", "baixar.py", "municipios_rj.csv"])
 def test_arvore_suja_e_recusada(tmp_path, caminho):
     raiz = repositorio(tmp_path)
     arquivo = raiz / caminho
