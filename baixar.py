@@ -3,7 +3,7 @@
 "historico" guarda dengue desde 2010 nos 92 municípios; quem não tiver resposta válida vai para falhas.json.
 "populacao" guarda as estimativas e os Censos do IBGE para os municípios do RJ.
 Cada execução cria uma pasta nova com a data do download; nada é sobrescrito."""
-import csv, hashlib, json, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import csv, hashlib, http.client, json, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,7 +41,7 @@ def buscar(url, headers=None):
                 raise
             if e.code == 429:
                 time.sleep(ESPERA_429)
-        except (urllib.error.URLError, TimeoutError):
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead):
             if tentativa == 5:
                 raise
         time.sleep(3 * (tentativa + 1))
