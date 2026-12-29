@@ -30,8 +30,11 @@ SEIS = timedelta(days=6)
 NOVO = 3300159  # história curta: nem toda referência tem previsão
 FURO = semanas_da_temporada("2024-25")[10]  # alvo ausente na verdade
 REGISTRO = {"commit_codigo": "a" * 40, "commits_protocolo": ["b" * 40], "sha256_protocolo": "c" * 64, "python": "3"}
-SAIDAS = ["previsoes/retrospectiva/notas.csv.gz", "previsoes/retrospectiva/quantis.csv.gz",
-          "derivados/avaliacao/passado.csv", "derivados/avaliacao/passado.md", "derivados/avaliacao/passado.json"]
+NOMES_DE_SAIDA = [("previsoes/retrospectiva", "notas.csv.gz"), ("previsoes/retrospectiva", "quantis.csv.gz"),
+                  ("derivados/avaliacao", "passado.csv"), ("derivados/avaliacao", "passado.md"),
+                  ("derivados/avaliacao", "passado.json")]
+OFICIAIS = [f"{pasta}/{nome}" for pasta, nome in NOMES_DE_SAIDA]
+SAIDAS = [f"{pasta}-parcial/{nome}" for pasta, nome in NOMES_DE_SAIDA]  # os testes rodam só 2 sementes
 
 
 @pytest.fixture(scope="module")
@@ -138,7 +141,27 @@ def test_em_paralelo_o_resultado_e_identico(dados, saida, tmp_path):
     assert rodar(dados, tmp_path, processos=3) == 0
     for nome in SAIDAS:
         assert (tmp_path / nome).read_bytes() == (saida / nome).read_bytes(), nome
-    assert sorted(p.name for p in (tmp_path / "previsoes/retrospectiva").iterdir()) == ["notas.csv.gz", "quantis.csv.gz"]
+    assert sorted(p.name for p in (tmp_path / "previsoes/retrospectiva-parcial").iterdir()) == ["notas.csv.gz",
+                                                                                            "quantis.csv.gz"]
+
+
+@pytest.mark.parametrize("opcoes", [{"sementes": [0]}, {"sementes": None, "cenarios": ["central"]}],
+                         ids=["sementes", "cenarios"])
+def test_rodada_parcial_nao_substitui_a_tabela_oficial(dados, tmp_path, opcoes):
+    for nome in OFICIAIS:
+        (tmp_path / nome).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / nome).write_bytes(b"aprovada")
+    assert rodar(dados, tmp_path, temporadas=["2025-26"], municipios=[RIO], **opcoes) == 0
+    assert {(tmp_path / nome).read_bytes() for nome in OFICIAIS} == {b"aprovada"}
+    assert (tmp_path / SAIDAS[3]).read_text(encoding="utf-8").startswith(
+        "# Passado com atraso simulado (rodada parcial)")
+
+
+def test_rodada_com_todos_os_cenarios_e_sementes_e_a_oficial(dados, tmp_path):
+    assert rodar(dados, tmp_path, sementes=None, temporadas=["2025-26"], municipios=[RIO]) == 0
+    assert all((tmp_path / nome).is_file() for nome in OFICIAIS)
+    assert "parcial" not in (tmp_path / OFICIAIS[3]).read_text(encoding="utf-8")
+    assert not (tmp_path / "derivados/avaliacao-parcial").exists()
 
 
 def test_arvore_suja_nao_grava(dados, tmp_path):

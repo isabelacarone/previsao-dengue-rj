@@ -10,6 +10,9 @@ tempo-real dá nota às previsões gravadas por previsao.prever, sem escrever na
 tem nota contra a primeira cópia completa em que o alvo já tem as semanas do protocolo; a cópia usada fica
 gravada com a nota. Semana sem previsão aparece como lacuna.
 
+Rodada passado sem todos os cenários e sementes do protocolo é parcial: vai para pastas com o fim
+"-parcial", diz isso no cabeçalho e não toca nas tabelas oficiais.
+
 Os resultados ficam em dados/, fora do Git. Cada rodada (cenário e semente) é independente, e rodar em
 vários processos dá os mesmos bytes que em um.
 
@@ -229,12 +232,15 @@ def _celula(linha, metrica, destaque):
     return texto
 
 
-def _markdown(linhas, temporadas, horizontes, cenarios, principal, commits_protocolo):
-    aviso = ""
+def _markdown(linhas, temporadas, horizontes, cenarios, principal, commits_protocolo, parcial=None):
+    titulo, aviso = "# Passado com atraso simulado", ""
+    if parcial:
+        titulo += " (rodada parcial)"
+        aviso = f"\n**Rodada parcial**, com {parcial}. Não é a tabela oficial.\n"
     if len(commits_protocolo) > 1:
-        aviso = (f"\n**Atenção:** `protocolo.toml` tem mais de um commit ({len(commits_protocolo)}). "
+        aviso += (f"\n**Atenção:** `protocolo.toml` tem mais de um commit ({len(commits_protocolo)}). "
                  "Alguma regra pode ter mudado depois de uma nota já vista.\n")
-    partes = [f"""# Passado com atraso simulado
+    partes = [f"""{titulo}
 
 Notas das três referências nas temporadas {", ".join(temporadas)}. O que cada data podia ver é simulado: uma parte dos casos das semanas recentes ainda não tinha chegado. Nenhuma destas previsões foi gravada na época.
 {aviso}
@@ -295,8 +301,12 @@ def passado(dados=RAIZ / "dados", copias=None, cenarios=None, sementes=None, pro
     # deixa 2 núcleos livres e não passa de 6, para não pesar no computador
     processos = processos or max(1, min(6, (os.cpu_count() or 1) - 2))
 
+    parcial = None
+    if set(cenarios) != {*atraso["cenarios"], "revisado"} or set(sementes) != set(atraso["sementes"]):
+        parcial = f"cenários {', '.join(cenarios)} e sementes {', '.join(map(str, sementes))}"
     saida = Path(saida or dados)
-    linhas_dir, tabelas_dir = saida / "previsoes/retrospectiva", saida / "derivados/avaliacao"
+    sufixo = "-parcial" if parcial else ""
+    linhas_dir, tabelas_dir = saida / f"previsoes/retrospectiva{sufixo}", saida / f"derivados/avaliacao{sufixo}"
     linhas_dir.mkdir(parents=True, exist_ok=True)
     tabelas_dir.mkdir(parents=True, exist_ok=True)
     inicio = time.monotonic()
@@ -320,7 +330,8 @@ def passado(dados=RAIZ / "dados", copias=None, cenarios=None, sementes=None, pro
             escritor = csv.DictWriter(f, fieldnames=COLUNAS_PASSADO, lineterminator="\n")
             escritor.writeheader()
             escritor.writerows(linhas)
-        texto = _markdown(linhas, temporadas, horizontes, cenarios, principal_, registro["commits_protocolo"])
+        texto = _markdown(linhas, temporadas, horizontes, cenarios, principal_, registro["commits_protocolo"],
+                          parcial)
         (tmp / "passado.md").write_text(texto, encoding="utf-8", newline="\n")
         ausentes = sorted(set().union(*(r["ausentes"] for r in resultados)))
         (tmp / "passado.json").write_text(json.dumps({
