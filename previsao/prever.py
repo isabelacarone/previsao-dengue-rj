@@ -12,7 +12,8 @@ A cópia do dia é recusada se algum município perdeu semanas que a cópia ante
 semana presente dele está a mais de 2 semanas do sábado de referência. Vale também no --ensaio.
 
 Códigos de saída: 0 gravado (ou já estava), 1 problema no que está gravado, 3 sem cópia completa ou com a
-cópia recusada, 4 não é terça do teste real, 5 há código sem commit.
+cópia recusada, 4 não é terça do teste real, 5 há código sem commit ou o git falhou. Com 3 e 5 a tentativa fica registrada em
+tentativas.jsonl, menos no --ensaio.
 """
 import argparse
 import csv
@@ -20,6 +21,7 @@ import hashlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -93,8 +95,14 @@ def rodar(dados=RAIZ / "dados", copias=None, agora=None, ensaio=False, provenien
             return GRAVADO
     try:
         registro = (proveniencia or protocolo.proveniencia)()
-    except RuntimeError as e:
-        print(e)
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+        # árvore suja ou git que não respondeu: sem saber de que código vem, não grava
+        motivo = f"{type(e).__name__}: {e}"
+        if isinstance(e, subprocess.CalledProcessError) and e.stderr:
+            motivo += f" {e.stderr.strip()}"
+        print(motivo)
+        if not ensaio:
+            _tentativa(destino, agora, motivo)
         return SEM_COMMIT
     try:
         inicio = time.monotonic()

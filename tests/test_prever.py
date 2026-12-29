@@ -48,10 +48,6 @@ def conteudo(pasta):
     return {p.name: p.read_bytes() for p in pasta.iterdir()}
 
 
-def sujo():
-    raise RuntimeError("há mudança não commitada")
-
-
 def test_grava_uma_vez_com_a_copia_do_dia_e_o_registro(dados):
     copia(dados, "2027-01-05_120000", TOTAIS)
     assert rodar(dados) == 0
@@ -125,11 +121,30 @@ def test_outro_dia_ou_antes_da_primeira_terca_nao_grava(dados, agora):
     assert rodar(dados, agora) == 4 and not (dados / "previsoes").exists()
 
 
+def falha_do_git(erro):
+    def proveniencia():
+        raise erro
+
+    return proveniencia
+
+
+@pytest.mark.parametrize("erro", [
+    RuntimeError("há mudança não commitada"),
+    FileNotFoundError("git"),
+    subprocess.CalledProcessError(128, ["git", "status"], stderr="fatal: detected dubious ownership"),
+], ids=["sujo", "sem_git", "git_falhou"])
 @pytest.mark.parametrize("ensaio", [False, True])
-def test_arvore_suja_nao_grava(dados, ensaio):
+def test_sem_registro_de_origem_nao_grava(dados, capsys, ensaio, erro):
     copia(dados, "2027-01-05_120000", TOTAIS)
-    assert rodar(dados, ensaio=ensaio, proveniencia=sujo) == 5
-    assert not (dados / "previsoes").exists()
+    assert rodar(dados, ensaio=ensaio, proveniencia=falha_do_git(erro)) == 5
+    if ensaio:
+        assert not (dados / "previsoes").exists()
+        return
+    assert list(conteudo(tempo_real(dados))) == ["tentativas.jsonl"]
+    motivo = json.loads((tempo_real(dados) / "tentativas.jsonl").read_text(encoding="utf-8"))["motivo"]
+    assert motivo in capsys.readouterr().out
+    if isinstance(erro, subprocess.CalledProcessError):
+        assert "dubious ownership" in motivo
 
 
 def test_ensaio_percorre_a_gravacao_e_nao_deixa_nada(dados, monkeypatch, capsys):
