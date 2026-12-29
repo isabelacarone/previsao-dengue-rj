@@ -43,9 +43,16 @@ Medir quanto erram três referências simples (última semana, mesma semana do a
 - **D-15:** Uma semana só recebe nota no teste real 10 semanas depois. O prazo é provisório, até as cópias mostrarem quanto os números ainda mudam.
 - **D-16:** Uma cópia semanal do clima dos 92 começa nesta fase, no mini PC, em pasta datada e nunca sobrescrita. As referências não usam clima; a cópia serve ao modelo da fase 3.
 
+### Respostas ao checkpoint do 02-01
+Respondidas pela usuária em 2026-12-29, antes do commit do protocolo. A numeração é a do checkpoint.
+1. **Curvas de atraso:** aprovada a tabela proposta em `02-RESEARCH.md`, "Valores propostos". Os valores continuam sendo premissa (D-04).
+2. **Última semana ausente:** simulada só no cenário lento. Se a ausência for comum nas coletas reais, o número principal sai otimista; declarar.
+3. **Mediana das referências:** igual ao número visto na data, sem corrigir o atraso.
+4. **Push do protocolo:** não. A data do commit fica sendo só a da máquina local.
+
 ### Claude's Discretion
 A usuária não foi perguntada sobre estes pontos e pode mudar qualquer um:
-- Valores das três curvas, dentro das faixas publicadas, e forma do sorteio. A pesquisa sugere casos vistos que nunca diminuem com a idade da semana e variação extra entre semanas.
+- Forma do sorteio do atraso. A pesquisa sugere casos vistos que nunca diminuem com a idade da semana e variação extra entre semanas.
 - Número de sementes.
 - Como cada referência gera os 9 quantis. Só podem entrar erros e casos já conhecidos na data da previsão. Quantis não podem ser negativos nem se cruzar.
 - Limite das faixas: cada uma inclui o valor de baixo e exclui o de cima. A população é a última publicada antes do início de 2023-24.

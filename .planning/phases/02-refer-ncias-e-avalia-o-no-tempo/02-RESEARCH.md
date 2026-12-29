@@ -427,12 +427,12 @@ O mini PC não foi acessado, por instrução.
 
 ## Open Questions (RESOLVED)
 
-Resolvidas para o planejamento; a usuária ainda não respondeu a nenhuma.
+Respondidas pela usuária em 2026-12-29; registro em `02-CONTEXT.md`.
 
-1. **Curvas:** aprova a tabela proposta? Elas ficam congeladas no primeiro commit do protocolo. *A decidir no checkpoint do 02-01, recomendação "a tabela proposta" como padrão proposto.*
-2. **Semana ausente:** ausente só no cenário lento (recomendado), ou também no central? *A decidir no checkpoint do 02-01, recomendação "ausente só no cenário lento" como padrão proposto.*
-3. **Referências:** mediana igual ao número cru, sem corrigir o atraso (recomendado)? *A decidir no checkpoint do 02-01, recomendação "mediana igual ao número cru" como padrão proposto.*
-4. **Push do protocolo:** quer enviar ao GitHub depois do commit do protocolo, para ter data registrada fora da sua máquina? Sem push a ordem só aparece no histórico local. *Perguntada no mesmo checkpoint; padrão sem push.*
+1. **Curvas:** aprova a tabela proposta? Elas ficam congeladas no primeiro commit do protocolo. *Decidido pela usuária em 2026-12-29: a tabela proposta.*
+2. **Semana ausente:** ausente só no cenário lento (recomendado), ou também no central? *Decidido pela usuária em 2026-12-29: ausente só no cenário lento.*
+3. **Referências:** mediana igual ao número cru, sem corrigir o atraso (recomendado)? *Decidido pela usuária em 2026-12-29: mediana igual ao número cru.*
+4. **Push do protocolo:** quer enviar ao GitHub depois do commit do protocolo, para ter data registrada fora da sua máquina? Sem push a ordem só aparece no histórico local. *Decidido pela usuária em 2026-12-29: sem push.*
 
 A verificar na execução: agendador, versão do Python, estado do Git e presença do histórico no mini PC; se a segunda terça também chega sem a semana anterior.
 
