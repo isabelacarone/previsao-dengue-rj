@@ -82,7 +82,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 02-03-PLAN.md — `ver_em` e atraso simulado
+- [x] 02-03-PLAN.md — `ver_em` e atraso simulado
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -151,6 +151,6 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
-| 2. Referências e avaliação no tempo | 2/7 | In Progress|  |
+| 2. Referências e avaliação no tempo | 3/7 | In Progress|  |
 | 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
