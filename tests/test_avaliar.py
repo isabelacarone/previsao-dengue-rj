@@ -281,3 +281,15 @@ def test_csv_que_nao_confere_nao_recebe_nota(real):
     pasta_saida = real / "derivados/avaliacao"
     assert ler(pasta_saida / "tempo-real.csv") == []
     assert "2027-01-02.csv" in (pasta_saida / "tempo-real.md").read_text(encoding="utf-8")
+
+
+def test_registro_ilegivel_nao_derruba_a_nota_das_outras(real):
+    pasta = real / "previsoes/tempo-real"
+    prever_na_mao(pasta)
+    prever_na_mao(pasta, date(2027, 1, 12))
+    (pasta / "2027-01-09.json").write_bytes(b'{"sha')
+    copia(real, "2027-03-30_120000", serie(12))
+    assert avaliar.tempo_real(real, hoje=date(2027, 3, 31)) == 1
+    saida = real / "derivados/avaliacao"
+    assert {l["sabado_ref"] for l in ler(saida / "tempo-real.csv")} == {"2027-01-02"}
+    assert "2027-01-09.csv" in (saida / "tempo-real.md").read_text(encoding="utf-8")

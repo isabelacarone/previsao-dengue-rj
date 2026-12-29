@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from datetime import date, datetime
 
 import pytest
@@ -53,7 +54,7 @@ def test_grava_uma_vez_com_a_copia_do_dia_e_o_registro(dados):
     copia(dados, "2027-01-05_120000", TOTAIS)
     assert rodar(dados) == 0
     pasta = tempo_real(dados)
-    assert sorted(conteudo(pasta)) == ["2027-01-02.csv", "2027-01-02.json"]
+    assert sorted(conteudo(pasta)) == ["2027-01-02.csv", "2027-01-02.json", "prever.lock"]
     texto = (pasta / "2027-01-02.csv").read_bytes()
     assert b"\r" not in texto and texto.decode().splitlines()[0] == COLUNAS
     linhas = list(csv.DictReader(texto.decode().splitlines()))
@@ -95,7 +96,7 @@ def test_csv_criado_durante_a_rodada_nao_e_trocado(dados, monkeypatch):
 
     monkeypatch.setattr(prever.os, "link", outra_rodada_primeiro)
     assert rodar(dados) == 0
-    assert conteudo(tempo_real(dados)) == {"2027-01-02.csv": b"da outra rodada"}
+    assert conteudo(tempo_real(dados))["2027-01-02.csv"] == b"da outra rodada"
 
 
 @pytest.mark.parametrize("copias", [[], ["2027-01-04_120000"]])
@@ -131,18 +132,22 @@ def test_arvore_suja_nao_grava(dados, ensaio):
 
 def test_ensaio_percorre_a_gravacao_e_nao_deixa_nada(dados, monkeypatch, capsys):
     copia(dados, "2026-12-29_120000", TOTAIS)
-    passos, ligar, despejar, fontes = [], os.link, json.dump, arquivo.Arquivo.fontes
+    passos, ligar, trocar, fontes = [], os.link, os.replace, arquivo.Arquivo.fontes
 
     def link(origem, destino):
         passos.append(("link", destino.parent.parent.name, destino.suffix))
         ligar(origem, destino)
 
+    def replace(origem, destino):
+        passos.append(("replace", destino.parent.parent.name, destino.suffix))
+        trocar(origem, destino)
+
     monkeypatch.setattr(prever.os, "link", link)
-    monkeypatch.setattr(prever.json, "dump", lambda *a, **k: (passos.append("json"), despejar(*a, **k)))
+    monkeypatch.setattr(prever.os, "replace", replace)
     monkeypatch.setattr(arquivo.Arquivo, "fontes", lambda self, t: (passos.append("fontes"), fontes(self, t))[1])
     sexta = datetime(2027, 1, 1, 9, 0)
     assert rodar(dados, sexta, ensaio=True, proveniencia=lambda: (passos.append("registro"), REGISTRO)[1]) == 0
-    assert passos == ["registro", "fontes", ("link", "previsoes", ".csv"), "json"]
+    assert passos == ["registro", "fontes", ("replace", "previsoes", ".json"), ("link", "previsoes", ".csv")]
     assert list((dados / "previsoes").iterdir()) == []
     saida = capsys.readouterr().out.strip()
     assert saida.startswith("ensaio: ") and "linhas" in saida and len(saida.splitlines()) == 1
@@ -150,6 +155,102 @@ def test_ensaio_percorre_a_gravacao_e_nao_deixa_nada(dados, monkeypatch, capsys)
 
 def test_ensaio_sem_copia_nenhuma(dados):
     assert rodar(dados, ensaio=True) == 3 and not (dados / "previsoes").exists()
+
+
+@pytest.mark.parametrize("falha", [1, 2], ids=["no_json", "no_csv"])
+def test_gravacao_interrompida_nao_publica_e_a_rodada_seguinte_completa(dados, monkeypatch, falha):
+    copia(dados, "2027-01-05_120000", TOTAIS)
+    chamadas, sincronizar = [], os.fsync
+
+    def disco_cheio(descritor):
+        chamadas.append(descritor)
+        if len(chamadas) == falha:
+            raise OSError("disco cheio")
+        sincronizar(descritor)
+
+    monkeypatch.setattr(prever.os, "fsync", disco_cheio)
+    with pytest.raises(OSError, match="disco cheio"):
+        rodar(dados)
+    pasta = tempo_real(dados)
+    assert not list(pasta.glob("*.csv")) and not list(pasta.glob("*.json")) and not list(pasta.glob("*.tmp"))
+    monkeypatch.setattr(prever.os, "fsync", sincronizar)
+    assert rodar(dados) == 0 and prever.conferir(dados, date(2027, 1, 6)) == 0
+
+
+def test_json_sem_csv_e_substituido_na_mesma_terca(dados):
+    copia(dados, "2027-01-05_120000", TOTAIS)
+    pasta = tempo_real(dados)
+    pasta.mkdir(parents=True)
+    (pasta / "2027-01-02.json").write_bytes(b'{"sha')
+    assert rodar(dados) == 0 and prever.conferir(dados, date(2027, 1, 6)) == 0
+
+
+def test_json_so_e_publicado_antes_do_csv(dados, monkeypatch):
+    copia(dados, "2027-01-05_120000", TOTAIS)
+
+    def queda(origem, destino):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(prever.os, "link", queda)
+    with pytest.raises(KeyboardInterrupt):
+        rodar(dados)
+    pasta = tempo_real(dados)
+    assert not list(pasta.glob("*.csv"))
+    assert json.loads((pasta / "2027-01-02.json").read_text(encoding="utf-8"))["sha256"]
+
+
+def test_duas_rodadas_ao_mesmo_tempo_nao_misturam_os_arquivos(dados, monkeypatch):
+    copia(dados, "2027-01-05_120000", TOTAIS)
+    ligar, parada, soltar, codigos = os.link, threading.Event(), threading.Event(), {}
+
+    def link(origem, destino):
+        if threading.current_thread().name == "primeira":
+            parada.set()
+            assert soltar.wait(60)
+        ligar(origem, destino)
+
+    monkeypatch.setattr(prever.os, "link", link)
+
+    def rodada(nome, commit):
+        codigos[nome] = rodar(dados, proveniencia=lambda: REGISTRO | {"commit_codigo": commit})
+
+    primeira = threading.Thread(target=rodada, args=("primeira", "1" * 40), name="primeira")
+    segunda = threading.Thread(target=rodada, args=("segunda", "2" * 40), name="segunda")
+    primeira.start()
+    assert parada.wait(60)
+    segunda.start()
+    segunda.join(3)
+    esperou = segunda.is_alive()
+    soltar.set()
+    primeira.join(60)
+    segunda.join(60)
+    assert esperou and codigos == {"primeira": 0, "segunda": 0}
+    registro = json.loads((tempo_real(dados) / "2027-01-02.json").read_text(encoding="utf-8"))
+    assert registro["proveniencia"]["commit_codigo"] == "1" * 40
+
+
+@pytest.mark.parametrize("estragado", [b"", b'{"sha256": "ab', b"[]", b"\xc3"])
+def test_json_ilegivel_e_problema_so_daquele_arquivo(dados, capsys, estragado):
+    copia(dados, "2027-01-05_120000", TOTAIS)
+    assert rodar(dados) == 0
+    pasta = tempo_real(dados)
+    (pasta / "2027-01-09.csv").write_bytes(b"x")
+    (pasta / "2027-01-09.json").write_bytes(estragado)
+    capsys.readouterr()
+    assert prever.conferir(dados, date(2027, 1, 20)) == 1
+    saida = capsys.readouterr().out
+    assert "2027-01-02.csv: sha256 confere" in saida and "2027-01-09.csv: .json ilegível" in saida
+    assert "terças sem previsão" in saida
+
+
+def test_csv_existente_com_json_ilegivel_nao_e_tocado(dados):
+    copia(dados, "2027-01-05_120000", TOTAIS)
+    pasta = tempo_real(dados)
+    pasta.mkdir(parents=True)
+    (pasta / "2027-01-02.csv").write_bytes(b"anterior")
+    (pasta / "2027-01-02.json").write_bytes(b"{")
+    antes = conteudo(pasta)
+    assert rodar(dados) == 1 and conteudo(pasta) == antes
 
 
 def test_lacunas_contam_terca_sem_csv_mesmo_sem_tentativa(tmp_path):

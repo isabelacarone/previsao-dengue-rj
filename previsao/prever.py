@@ -2,7 +2,8 @@
 
 Roda na terça, com a cópia semanal baixada no próprio dia, e grava em dados/previsoes/tempo-real um CSV e,
 ao lado, um .json com o código, as fontes e o sha256. O arquivo é publicado uma vez: não é sobrescrito nem
-refeito depois (D-14). Não há como escolher a data.
+refeito depois (D-14). Não há como escolher a data. O .json é publicado primeiro e o CSV por último, então CSV
+presente quer dizer par completo. Um .json sem CSV sobrou de uma rodada interrompida e é substituído.
 
 --ensaio percorre o mesmo caminho numa pasta temporária, com a cópia mais recente, e apaga tudo. Não é previsão.
 --conferir confere o sha256 do que foi gravado e lista as terças sem previsão. Não mostra valores previstos.
@@ -19,6 +20,7 @@ import os
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -37,6 +39,38 @@ def _pasta_real(dados):
     return Path(dados) / "previsoes" / "tempo-real"
 
 
+def ler_registro(arquivo: Path) -> dict | None:
+    """O .json ao lado do CSV, ou None se faltar ou estiver ilegível."""
+    try:
+        dito = json.loads(arquivo.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return dito if isinstance(dito, dict) and "sha256" in dito else None
+
+
+def _defeito_do_registro(arquivo: Path) -> str:
+    return ".json ilegível" if arquivo.with_suffix(".json").exists() else "CSV sem .json"
+
+
+@contextmanager
+def _travada(pasta: Path):
+    """Uma gravação por vez. A trava é do sistema e cai com o processo; o arquivo que fica não bloqueia ninguém."""
+    with open(pasta / "prever.lock", "a") as f:
+        try:
+            import fcntl
+        except ImportError:  # Windows, só nos testes e no ensaio local; espera até 10 s
+            import msvcrt
+
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
+
+
 def rodar(dados=RAIZ / "dados", copias=None, agora=None, ensaio=False, proveniencia=None):
     """Grava a previsão de hoje e devolve o código de saída. agora e proveniencia são trocáveis no teste."""
     agora = agora or datetime.now()
@@ -49,11 +83,11 @@ def rodar(dados=RAIZ / "dados", copias=None, agora=None, ensaio=False, provenien
             return FORA_DO_DIA
         existente = destino / f"{sabado_ref(t)}.csv"
         if existente.exists():
-            if existente.with_suffix(".json").exists():
-                print(f"{existente.name} já foi gravado; nada muda")
-                return GRAVADO
-            print(f"{existente.name}: CSV sem .json; nada muda")
-            return PROBLEMA
+            if ler_registro(existente) is None:
+                print(f"{existente.name}: {_defeito_do_registro(existente)}; nada muda")
+                return PROBLEMA
+            print(f"{existente.name} já foi gravado; nada muda")
+            return GRAVADO
     try:
         registro = (proveniencia or protocolo.proveniencia)()
     except RuntimeError as e:
@@ -106,20 +140,53 @@ def _gravar(a, t, pasta, registro, agora):
     conteudo = texto.getvalue().encode("utf-8")
     fontes = a.fontes(t)  # depois das previsões, para incluir as cópias antigas que elas leram
     destino = pasta / f"{sabado_ref(t)}.csv"
-    descritor, temporario = tempfile.mkstemp(suffix=".tmp", dir=pasta)
+    registro = json.dumps({"proveniencia": registro, "fontes": fontes, "sha256": hashlib.sha256(conteudo).hexdigest(),
+                           "gravado_em": agora.astimezone().isoformat(timespec="seconds")},
+                          ensure_ascii=False, indent=1).encode("utf-8")
+    with _travada(pasta):
+        if destino.exists():  # nem o CSV nem o .json dele são tocados
+            return None
+        temporarios = []
+        try:
+            temporarios.append(_temporario(pasta, conteudo))
+            temporarios.append(_temporario(pasta, registro))
+            os.chmod(temporarios[1], 0o644)
+            os.replace(temporarios[1], destino.with_suffix(".json"))
+            _sincronizar_pasta(pasta)
+            try:
+                os.link(temporarios[0], destino)  # falha se o destino existir, ao contrário de renomear
+            except FileExistsError:
+                return None
+            _sincronizar_pasta(pasta)
+        finally:
+            for temporario in temporarios:
+                Path(temporario).unlink(missing_ok=True)
+    return len(previsoes)
+
+
+def _temporario(pasta: Path, conteudo: bytes) -> str:
+    """Arquivo temporário na pasta, já no disco. Se a escrita falhar, não sobra nada."""
+    descritor, caminho = tempfile.mkstemp(suffix=".tmp", dir=pasta)
     try:
         with os.fdopen(descritor, "wb") as f:
             f.write(conteudo)
-        try:
-            os.link(temporario, destino)  # falha se o destino existir, ao contrário de renomear
-        except FileExistsError:
-            return None
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        os.unlink(caminho)
+        raise
+    return caminho
+
+
+def _sincronizar_pasta(pasta: Path) -> None:
+    """Leva ao disco a troca de nomes, para o CSV não sobreviver a uma queda sem o .json. O Windows não permite."""
+    if os.name != "posix":
+        return
+    descritor = os.open(pasta, os.O_RDONLY)
+    try:
+        os.fsync(descritor)
     finally:
-        os.unlink(temporario)
-    with open(destino.with_suffix(".json"), "x", encoding="utf-8") as f:
-        json.dump({"proveniencia": registro, "fontes": fontes, "sha256": hashlib.sha256(conteudo).hexdigest(),
-                   "gravado_em": agora.astimezone().isoformat(timespec="seconds")}, f, ensure_ascii=False, indent=1)
-    return len(previsoes)
+        os.close(descritor)
 
 
 def lacunas(previsoes, hoje, primeira_terca):
@@ -135,14 +202,13 @@ def lacunas(previsoes, hoje, primeira_terca):
 def conferir(dados=RAIZ / "dados", hoje=None):
     pasta, codigo = _pasta_real(dados), GRAVADO
     for arquivo in sorted(pasta.glob("*.csv")):
-        registro = arquivo.with_suffix(".json")
-        if not registro.exists():
-            print(f"{arquivo.name}: CSV sem .json")
+        dito = ler_registro(arquivo)
+        if dito is None:
+            print(f"{arquivo.name}: {_defeito_do_registro(arquivo)}")
             codigo = PROBLEMA
             continue
-        dito = json.loads(registro.read_text(encoding="utf-8"))
         confere = hashlib.sha256(arquivo.read_bytes()).hexdigest() == dito["sha256"]
-        print(f"{arquivo.name}: sha256 {'confere' if confere else 'DIFERE'}, gravado em {dito['gravado_em']}")
+        print(f"{arquivo.name}: sha256 {'confere' if confere else 'DIFERE'}, gravado em {dito.get('gravado_em', '?')}")
         codigo = codigo if confere else PROBLEMA
     primeira = protocolo.carregar()["teste_real"]["primeira_terca"]
     faltam = lacunas(pasta, hoje or date.today(), primeira)

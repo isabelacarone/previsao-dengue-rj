@@ -37,7 +37,7 @@ from statistics import fmean
 from previsao import metricas, protocolo
 from previsao.arquivo import Arquivo
 from previsao.calendario import SEMANA, semanas_da_temporada
-from previsao.prever import lacunas
+from previsao.prever import lacunas, ler_registro
 from previsao.referencias import NOMES, Referencias
 from previsao.relatorio_dados import tabela
 
@@ -348,9 +348,8 @@ def _ler_previsoes(pasta):
     """Linhas dos CSV que conferem com o .json ao lado, o número de CSV e os que não conferem."""
     linhas, arquivos, problemas = [], sorted(Path(pasta).glob("*.csv")), []
     for arquivo in arquivos:
-        conteudo, registro = arquivo.read_bytes(), arquivo.with_suffix(".json")
-        if (not registro.exists()
-                or json.loads(registro.read_text(encoding="utf-8"))["sha256"] != hashlib.sha256(conteudo).hexdigest()):
+        conteudo, dito = arquivo.read_bytes(), ler_registro(arquivo)
+        if dito is None or dito["sha256"] != hashlib.sha256(conteudo).hexdigest():
             problemas.append(arquivo.name)
             continue
         linhas += csv.DictReader(io.StringIO(conteudo.decode("utf-8")))
