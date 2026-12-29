@@ -6,7 +6,13 @@ Uso: python baixar_clima.py [--max-minutos N]
 Cada semana ganha uma pasta datada nova, com o período inteiro; as anteriores não são alteradas.
 Uma coleta interrompida é retomada antes. Depois de retomar uma antiga, rode mais uma vez para obter a da semana.
 
-Códigos de saída: 0 completo, 3 tempo esgotado (rode de novo), 4 janela da cópia semanal, 5 outra coleta rodando.
+A coleta que não passa na conferência do fechamento é rejeitada: os arquivos ficam, plano.json vira
+plano.rejeitado.json e a execução seguinte abre uma pasta nova. Não passa a que tem contagem que não bate,
+município sem nenhuma linha ou com menos semanas que na coleta completa anterior, no período comum às duas.
+Falha de rede e tempo esgotado não rejeitam: a coleta é retomada.
+
+Códigos de saída: 0 completo, 3 tempo esgotado (rode de novo), 4 janela da cópia semanal, 5 outra coleta rodando,
+6 coleta rejeitada (a próxima execução começa outra).
 Usa só a biblioteca padrão, para rodar no servidor sem instalar nada."""
 import argparse, csv, hashlib, json, os, sys, time, urllib.parse
 from datetime import date, datetime, timedelta
@@ -16,7 +22,7 @@ from baixar import RAIZ, buscar, chave, publicar, salvar
 
 URL = "https://api.mosqlimate.org/api/datastore/climate/weekly/?"
 PRIMEIROS = (3304557, 3306305, 3303104)  # os 3 que têm clima diário para conferir
-TEMPO_ESGOTADO, NA_JANELA, OCUPADO = 3, 4, 5
+TEMPO_ESGOTADO, NA_JANELA, OCUPADO, REJEITADA = 3, 4, 5, 6
 
 
 def inicio_se1(ano):
@@ -119,9 +125,25 @@ def baixar_pagina(pasta, plano, slug, geo, pagina, cabecalho):
     return item
 
 
-def fechar(pasta, plano, feitas):
-    """Confere as linhas de cada município e só então grava o manifesto."""
+def semanas_anteriores(pasta, plano):
+    """({geocodigo: semanas}, período comum) da coleta completa anterior a esta, ou ({}, vazio)."""
+    for outra in sorted((p.parent for p in pasta.parent.glob("*/plano.json")), reverse=True):
+        itens = ler_manifesto(outra) if outra.name < pasta.name else None
+        if itens is None:
+            continue
+        antes = json.loads((outra / "plano.json").read_text(encoding="utf-8"))
+        vistas = {}
+        for item in itens:
+            for i in json.loads((outra / item["arquivo"]).read_bytes())["items"]:
+                vistas.setdefault(int(i["geocodigo"]), set()).add(int(i["epiweek"]))
+        return vistas, set(semanas(max(plano["start"], antes["start"]), min(plano["end"], antes["end"])))
+    return {}, set()
+
+
+def fechar(pasta, plano, feitas, anteriores):
+    """Confere as linhas de cada município e só então grava o manifesto. anteriores vem de semanas_anteriores."""
     esperadas, faltas, itens = semanas(plano["start"], plano["end"]), {}, []
+    antes, comum = anteriores
     for slug, geo in plano["municipios"]:
         vistas, total = [], None
         for nome in sorted(n for n in feitas if n.startswith(f"clima_{slug}_{geo}_p")):
@@ -133,6 +155,11 @@ def fechar(pasta, plano, feitas):
             itens.append(feitas[nome])
         if len(vistas) != total or len(set(vistas)) != len(vistas):
             raise ValueError(f"{slug}: {len(vistas)} linhas, {len(set(vistas))} semanas, total informado {total}")
+        if not vistas:
+            raise ValueError(f"{slug} ({geo}): nenhuma linha")
+        tinha, tem = len(antes.get(geo, set()) & comum), len(set(vistas) & comum)
+        if tem < tinha:
+            raise ValueError(f"{slug} ({geo}): {tem} semanas no período comum, e a coleta anterior tinha {tinha}")
         faltas[str(geo)] = sorted(set(esperadas) - set(vistas))
     (pasta / "faltas.json").write_text(json.dumps(faltas, indent=1), encoding="utf-8")
     publicar(pasta / "manifesto.json", json.dumps(itens, ensure_ascii=False, indent=1))
@@ -172,7 +199,13 @@ def coletar(max_minutos=None, agora=None, relogio=time.monotonic):
                 if novo:
                     print(slug, pagina, "de", total, flush=True)
                 pagina += 1
-        fechar(pasta, plano, feitas)
+        anteriores = semanas_anteriores(pasta, plano)  # fora do try: defeito na antiga não rejeita a nova
+        try:
+            fechar(pasta, plano, feitas, anteriores)
+        except (ValueError, KeyError, TypeError) as e:
+            os.replace(pasta / "plano.json", pasta / "plano.rejeitado.json")
+            print(f"coleta rejeitada: {pasta.name}: {type(e).__name__}: {e}")
+            return REJEITADA
         print("completo:", pasta.name, len(feitas), "páginas")
         return 0
     finally:

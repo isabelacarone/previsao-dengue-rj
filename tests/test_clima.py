@@ -27,10 +27,10 @@ def raiz(tmp_path, monkeypatch):
 
 
 class Api:
-    """API falsa: 2 páginas por município, com a semana 201002 faltando."""
+    """API falsa: 2 páginas por município, com a semana 201002 faltando. sem é {geocodigo: semanas a mais}."""
 
-    def __init__(self, falhar_em=None):
-        self.pedidos, self.falhar_em = [], falhar_em
+    def __init__(self, falhar_em=None, sem=None):
+        self.pedidos, self.falhar_em, self.sem = [], falhar_em, sem or {}
 
     def __call__(self, url, headers=None):
         assert headers == {"X-UID-Key": CHAVE}
@@ -38,7 +38,8 @@ class Api:
         self.pedidos.append(q)
         if len(self.pedidos) == self.falhar_em:
             raise urllib.error.URLError("queda")
-        todas = [s for s in semanas(int(q["start"]), int(q["end"])) if s != 201002]
+        fora = {201002, *self.sem.get(int(q["geocode"]), ())}
+        todas = [s for s in semanas(int(q["start"]), int(q["end"])) if s not in fora]
         meio = len(todas) // 2
         parte = todas[:meio] if q["page"] == "1" else todas[meio:]
         return json.dumps({"items": [{"epiweek": s, "geocodigo": int(q["geocode"])} for s in parte],
@@ -136,12 +137,48 @@ def test_tempo_esgotado(raiz, monkeypatch):
     assert 0 < len(api.pedidos) < 184 and not (pasta_unica(raiz) / "manifesto.json").exists()
 
 
-def test_total_que_nao_bate(raiz, monkeypatch):
+def rejeitada(pasta):
+    """Sem manifesto e sem plano, mas com tudo o que foi baixado."""
+    return ((pasta / "plano.rejeitado.json").exists() and not (pasta / "plano.json").exists()
+            and not (pasta / "manifesto.json").exists() and len(list(pasta.glob("clima_*.json"))) == 184)
+
+
+def test_total_que_nao_bate_rejeita_a_pasta_e_a_seguinte_comeca_outra(raiz, monkeypatch, capsys):
     api = Api()
     monkeypatch.setattr(bc, "buscar", lambda u, h=None: api(u, h).replace(b'"total_items": ', b'"total_items": 1'))
-    with pytest.raises(ValueError, match="total informado"):
-        bc.coletar(agora=SEGUNDA)
-    assert not (pasta_unica(raiz) / "manifesto.json").exists()
+    assert bc.coletar(agora=SEGUNDA) == bc.REJEITADA == 6
+    assert "total informado" in capsys.readouterr().out
+    antiga = pasta_unica(raiz)
+    assert rejeitada(antiga)
+    antes = conteudo(antiga)
+    monkeypatch.setattr(bc, "buscar", Api())
+    assert bc.coletar(agora=SEGUNDA + timedelta(hours=1)) == 0
+    velha, nova = pastas_de(raiz)
+    assert velha == antiga and conteudo(antiga) == antes and bc.conferir(nova) == 184
+
+
+def test_municipio_sem_nenhuma_linha_e_recusado(raiz, monkeypatch, capsys):
+    monkeypatch.setattr(bc, "buscar", Api(sem={3300100: semanas(201001, 202651)}))
+    assert bc.coletar(agora=SEGUNDA) == bc.REJEITADA
+    assert "3300100" in capsys.readouterr().out and rejeitada(pasta_unica(raiz))
+
+
+def test_menos_semanas_que_a_coleta_anterior_e_recusado(raiz, monkeypatch, capsys):
+    monkeypatch.setattr(bc, "buscar", Api())
+    assert bc.coletar(agora=SEGUNDA) == 0
+    # a semana nova faltando não conta: está fora do período comum
+    monkeypatch.setattr(bc, "buscar", Api(sem={3300100: {202652}}))
+    assert bc.coletar(agora=SEGUNDA + timedelta(days=7)) == 0
+    monkeypatch.setattr(bc, "buscar", Api(sem={3300100: {202001, 202652}}))
+    assert bc.coletar(agora=SEGUNDA + timedelta(days=14)) == bc.REJEITADA
+    assert "3300100" in capsys.readouterr().out
+    assert rejeitada(pastas_de(raiz)[-1])
+    # a comparação continua sendo com a última completa, não com a rejeitada
+    monkeypatch.setattr(bc, "buscar", Api(sem={3300100: {202001, 202652}}))
+    assert bc.coletar(agora=SEGUNDA + timedelta(days=15)) == bc.REJEITADA
+    monkeypatch.setattr(bc, "buscar", Api())
+    assert bc.coletar(agora=SEGUNDA + timedelta(days=16)) == 0
+    assert bc.conferir(pastas_de(raiz)[-1]) == 184
 
 
 def test_janela_e_trava_nao_pedem_nada(raiz, monkeypatch):
