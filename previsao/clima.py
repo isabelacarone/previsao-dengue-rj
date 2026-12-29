@@ -59,13 +59,19 @@ def domingo_de(epiweek):
     return dia
 
 
+def _dias_de_download(pasta: Path) -> list[date]:
+    """O baixado_em de cada item do manifesto, ou o nome da pasta se não houver."""
+    itens = json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+    carimbos = [i["baixado_em"] for i in itens if "baixado_em" in i] or [pasta.name]
+    return [date.fromisoformat(c[:10]) for c in carimbos]
+
+
 def versao(pasta):
-    """Dia em que a coleta terminou: o maior baixado_em do manifesto, ou o nome da pasta se não houver.
+    """Dia em que a coleta terminou, para escolher qual vale.
 
     Uma coleta retomada dias depois guarda o nome do dia em que começou.
     """
-    itens = json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
-    return date.fromisoformat(max((i["baixado_em"] for i in itens if "baixado_em" in i), default=pasta.name)[:10])
+    return max(_dias_de_download(pasta))
 
 
 def carregar(raiz=RAIZ):
@@ -74,8 +80,11 @@ def carregar(raiz=RAIZ):
 
 
 def carregar_pasta(pasta, ate=None):
-    """Como carregar, para uma coleta escolhida. Com ate, o corte conta do dia mais antigo entre os dois."""
-    corte = min(versao(pasta), ate or date.max) - MARGEM
+    """Como carregar, para uma coleta escolhida. Com ate, o corte conta do dia mais antigo entre os dois.
+
+    O corte sai da página baixada primeiro: numa coleta retomada, ela não sabia o que veio depois.
+    """
+    corte = min(*_dias_de_download(pasta), ate or date.max) - MARGEM
     linhas = {}
     for item in ler_itens(pasta):
         dia = domingo_de(item["epiweek"])

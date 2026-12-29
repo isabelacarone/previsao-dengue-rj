@@ -281,3 +281,14 @@ def test_manifesto_do_historico_truncado_continua_sendo_erro(dados):
     (dados / "brutos/infodengue-historico" / HISTORICO / "manifesto.json").write_bytes(b"[{")
     with pytest.raises(json.JSONDecodeError):
         Arquivo(dados).serie(RIO, date(2025, 3, 4))
+
+
+def test_coleta_retomada_corta_pela_pagina_mais_antiga(dados):
+    pasta = coleta_de_clima(dados, "2027-01-04_100000", 2.0, baixado_em="2027-01-12T03:00:00+00:00")
+    manifesto = json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+    antiga = manifesto[0] | {"arquivo": "antiga.json", "baixado_em": "2027-01-04T13:00:00+00:00"}
+    (pasta / "antiga.json").write_bytes(b'{"items": []}')
+    antiga["sha256"] = hashlib.sha256(b'{"items": []}').hexdigest()
+    (pasta / "manifesto.json").write_text(json.dumps([antiga, *manifesto]), encoding="utf-8")
+    assert clima.versao(pasta) == date(2027, 1, 12)  # a versão continua sendo o dia em que terminou
+    assert max(d for _, d in clima.carregar_pasta(pasta)) == date(2026, 12, 13)  # sábado 19 <= 04/01 - 14 dias
