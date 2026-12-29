@@ -95,6 +95,18 @@ class Arquivo:
                 return pasta
         return None
 
+    def primeira_copia(self, desde, ate):
+        """Primeira cópia completa datada de desde até ate, ou None. É a verdade do teste real."""
+        for pasta in self._ler("copias", lambda: sorted(p.parent for p in self.copias.glob("*/manifesto.json"))):
+            if desde <= date.fromisoformat(pasta.name[:10]) <= ate and self._completa(pasta):
+                return pasta
+        return None
+
+    def valor_na_copia(self, pasta, geo, domingo):
+        """Casos da semana nessa cópia, ou None. Serve para pontuar, nunca para prever."""
+        linha = self._series_da_copia(pasta).get(geo, {}).get(domingo)
+        return linha[0] if linha else None
+
     def _completa(self, pasta):
         """Só vale a cópia com a dengue dos 92; a sonda de 3 municípios fica de fora."""
         return self._ler(("completa", pasta), lambda: set(self.municipios) <= set(_itens_de_dengue(pasta)))

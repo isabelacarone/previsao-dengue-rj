@@ -1,19 +1,25 @@
-"""Nota das referências. Uso: python -m previsao.avaliar passado [--dados DIR] [--copias DIR]
-[--cenarios ...] [--sementes ...] [--processos N]
+"""Nota das referências. Uso: python -m previsao.avaliar passado|tempo-real [--dados DIR] [--copias DIR]
+[--cenarios ...] [--sementes ...] [--processos N] [--previsoes DIR]
 
 passado pontua as temporadas de teste com atraso simulado, nos três cenários e nas sementes do protocolo,
 mais uma rodada com os dados revisados. As semanas são escolhidas pelo alvo: para cada semana da temporada
 e cada horizonte h, a data da previsão é a terça seguinte ao sábado_alvo - h semanas. A verdade é o total
 do histórico. Só entra o (município, alvo, h) em que as três referências têm previsão.
 
+tempo-real dá nota às previsões gravadas por previsao.prever, sem escrever na pasta delas. Uma semana só
+tem nota contra a primeira cópia completa em que o alvo já tem as semanas do protocolo; a cópia usada fica
+gravada com a nota. Semana sem previsão aparece como lacuna.
+
 Os resultados ficam em dados/, fora do Git. Cada rodada (cenário e semente) é independente, e rodar em
 vários processos dá os mesmos bytes que em um.
 
-Códigos de saída: 0 gravado, 5 há código sem commit ou ele mudou durante a rodada.
+Códigos de saída: 0 gravado; 1 (tempo-real) há previsão que não confere com o registro e ficou sem nota;
+5 (passado) há código sem commit ou ele mudou durante a rodada.
 """
 import argparse
 import csv
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -23,18 +29,19 @@ import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from statistics import fmean
 
 from previsao import metricas, protocolo
 from previsao.arquivo import Arquivo
 from previsao.calendario import SEMANA, semanas_da_temporada
+from previsao.prever import lacunas
 from previsao.referencias import NOMES, Referencias
 from previsao.relatorio_dados import tabela
 
 RAIZ = Path(__file__).resolve().parent.parent
-GRAVADO, SEM_COMMIT = 0, 5
+GRAVADO, PROBLEMA, SEM_COMMIT = 0, 1, 5
 SEIS = timedelta(days=6)  # do domingo ao sábado da semana
 TERCA = timedelta(days=3)  # do sábado de referência à data da previsão
 QUANTIS = [f"q{n}" for n in protocolo.NIVEIS]
@@ -322,15 +329,128 @@ def passado(dados=RAIZ / "dados", copias=None, cenarios=None, sementes=None, pro
     return GRAVADO
 
 
+COLUNAS_REAL = ["sabado_ref", "as_of", "referencia", "geocodigo", "h", "sabado_alvo",
+                "wis", "wis_log", "cobre50", "cobre90", "copia_da_verdade"]
+
+
+def _ler_previsoes(pasta):
+    """Linhas dos CSV que conferem com o .json ao lado, o número de CSV e os que não conferem."""
+    linhas, arquivos, problemas = [], sorted(Path(pasta).glob("*.csv")), []
+    for arquivo in arquivos:
+        conteudo, registro = arquivo.read_bytes(), arquivo.with_suffix(".json")
+        if (not registro.exists()
+                or json.loads(registro.read_text(encoding="utf-8"))["sha256"] != hashlib.sha256(conteudo).hexdigest()):
+            problemas.append(arquivo.name)
+            continue
+        linhas += csv.DictReader(io.StringIO(conteudo.decode("utf-8")))
+    return linhas, len(arquivos), problemas
+
+
+def tempo_real(dados=RAIZ / "dados", copias=None, previsoes=None, hoje=None, raiz=RAIZ):
+    """Dá nota às previsões gravadas que já têm idade e devolve o código de saída. hoje é trocável no teste."""
+    dados, hoje = Path(dados), hoje or date.today()
+    previsoes = Path(previsoes) if previsoes else dados / "previsoes/tempo-real"
+    a = Arquivo(dados, copias, raiz=raiz)
+    regras, capital = a.protocolo["teste_real"], a.protocolo["metricas"]["capital"]
+    idade = regras["semanas_para_nota"] * SEMANA
+    linhas, gravadas, problemas = _ler_previsoes(previsoes)
+
+    grupos = {}
+    for p in linhas:
+        chave = (date.fromisoformat(p["sabado_alvo"]), int(p["geocodigo"]), int(p["h"]))
+        grupos.setdefault(chave, []).append(p)
+    # a primeira cópia cujo sábado de referência está pelo menos essa idade depois do alvo
+    verdades = {sabado: a.primeira_copia(sabado + idade + timedelta(days=1), hoje) for sabado, _, _ in grupos}
+    notas, somas, ausentes, incompletos = [], {}, set(), 0
+    for (sabado, geo, h), grupo in sorted(grupos.items()):
+        copia = verdades[sabado]
+        if copia is None:
+            continue
+        y = a.valor_na_copia(copia, geo, sabado - SEIS)
+        if y is None:
+            ausentes.add((geo, sabado))
+            continue
+        por_ref = {p["referencia"]: p for p in grupo}
+        if set(por_ref) != set(NOMES):
+            incompletos += 1
+            continue
+        for nome in NOMES:
+            p = por_ref[nome]
+            q = [float(p[c]) for c in QUANTIS]
+            nota = (metricas.wis_log(q, y), metricas.wis(q, y),
+                    int(metricas.cobre(q, y, 0.50)), int(metricas.cobre(q, y, 0.90)))
+            notas.append([p["sabado_ref"], p["as_of"], nome, geo, h, sabado, round(nota[1], 6), round(nota[0], 6),
+                          nota[2], nota[3], copia.name])
+            soma = somas.setdefault((nome, h, geo == capital), [0] * 5)
+            for k, v in enumerate((1, *nota)):
+                soma[k] += v
+
+    saida = dados / "derivados/avaliacao"
+    saida.mkdir(parents=True, exist_ok=True)
+    with open(saida / "tempo-real.csv", "w", encoding="utf-8", newline="") as f:
+        escritor = _escritor(f)
+        escritor.writerow(COLUNAS_REAL)
+        escritor.writerows(notas)
+    avaliadas = sum(v is not None for v in verdades.values())
+    faltam = lacunas(previsoes, hoje, regras["primeira_terca"])
+    partes = [f"""# Teste real
+
+Notas das previsões gravadas a cada terça, com os dados que havia no dia. Uma semana só recebe nota {regras["semanas_para_nota"]} semanas depois, contra a primeira cópia semanal com essa idade. O passado com atraso simulado sai em outro relatório, e os dois não se somam.
+
+Situação em {hoje}:
+
+- Previsões gravadas: {gravadas}
+- Semanas-alvo previstas: {len(verdades)}
+- Semanas-alvo avaliadas: {avaliadas}
+- Semanas-alvo pendentes: {len(verdades) - avaliadas}
+- Alvos ausentes na cópia da verdade, sem nota: {len(ausentes)}
+- Casos sem as três referências, sem nota: {incompletos}
+- Terças sem previsão, que não são refeitas: {", ".join(map(str, faltam)) or "nenhuma"}
+"""]
+    if problemas:
+        partes.append("Arquivos sem nota porque o CSV não confere com o registro ao lado: "
+                      f"{', '.join(problemas)}.\n")
+    if not notas:
+        partes.append("Nenhuma semana tem nota ainda.\n")
+    else:
+        cabecalho = ["referência", "h", "previsões", "WIS em log", "WIS em casos", "relativo em log",
+                     "relativo em casos", "cobertura 50% (%)", "cobertura 90% (%)"]
+        for rotulo, capitais in (("com a capital", (False, True)), ("sem a capital", (False,))):
+            juntas = {}
+            for (nome, h, e_capital), soma in somas.items():
+                if e_capital in capitais:
+                    juntas[nome, h] = [x + y for x, y in zip(juntas.get((nome, h), [0] * 5), soma)]
+            corpo = []
+            for h in a.protocolo["horizonte"]["horizontes"]:
+                for nome in NOMES:
+                    if (nome, h) not in juntas:
+                        continue
+                    n, wl, w, c50, c90 = juntas[nome, h]
+                    ultima = juntas["ultima_semana", h]
+                    corpo.append([nome, h, n, numero(wl / n, 3), numero(w / n, 1),
+                                  numero(metricas.relativo(wl, ultima[1]), 2),
+                                  numero(metricas.relativo(w, ultima[2]), 2),
+                                  numero(100 * c50 / n, 1), numero(100 * c90 / n, 1)])
+            partes.append(f"## Municípios {rotulo}\n\n{tabela(cabecalho, corpo) if corpo else 'Sem nota.'}\n")
+    (saida / "tempo-real.md").write_text("\n".join(partes), encoding="utf-8", newline="\n")
+    print(f"gravado em {saida}: {gravadas} previsões, {avaliadas} semanas-alvo avaliadas")
+    for nome in problemas:
+        print(f"{nome}: não confere com o registro")
+    return PROBLEMA if problemas else GRAVADO
+
+
 def principal(argv=None):
     p = argparse.ArgumentParser(prog="python -m previsao.avaliar", description="Nota das referências.")
-    p.add_argument("modo", choices=["passado"])
+    p.add_argument("modo", choices=["passado", "tempo-real"])
     p.add_argument("--dados", default=RAIZ / "dados", help="pasta dados")
     p.add_argument("--copias", help="pasta com as cópias semanais")
     p.add_argument("--cenarios", nargs="+", help="cenários do protocolo e revisado; sem isto, todos")
     p.add_argument("--sementes", nargs="+", type=int, help="sementes; sem isto, as do protocolo")
     p.add_argument("--processos", type=int, help="rodadas em paralelo")
+    p.add_argument("--previsoes", help="pasta com os CSV gravados (do servidor ou do backup)")
     args = p.parse_args(argv)
+    if args.modo == "tempo-real":
+        return tempo_real(args.dados, args.copias, args.previsoes)
     return passado(args.dados, args.copias, args.cenarios, args.sementes, args.processos)
 
 
