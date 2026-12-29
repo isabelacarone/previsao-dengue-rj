@@ -425,12 +425,14 @@ O mini PC não foi acessado, por instrução.
 | A9 | Teste real usa curva central, semente 0, nos erros antigos | Intervalo dos primeiros meses depende de premissa |
 | A10 | Previsão às 14h de terça, válida só no dia; instalação por bundle | Ajuste na execução |
 
-## Open Questions (para a usuária)
+## Open Questions (RESOLVED)
 
-1. **Curvas:** aprova a tabela proposta? Elas ficam congeladas no primeiro commit do protocolo.
-2. **Semana ausente:** ausente só no cenário lento (recomendado), ou também no central?
-3. **Referências:** mediana igual ao número cru, sem corrigir o atraso (recomendado)?
-4. **Push do protocolo:** quer enviar ao GitHub depois do commit do protocolo, para ter data registrada fora da sua máquina? Sem push a ordem só aparece no histórico local.
+Resolvidas para o planejamento; a usuária ainda não respondeu a nenhuma.
+
+1. **Curvas:** aprova a tabela proposta? Elas ficam congeladas no primeiro commit do protocolo. *A decidir no checkpoint do 02-01, recomendação "a tabela proposta" como padrão proposto.*
+2. **Semana ausente:** ausente só no cenário lento (recomendado), ou também no central? *A decidir no checkpoint do 02-01, recomendação "ausente só no cenário lento" como padrão proposto.*
+3. **Referências:** mediana igual ao número cru, sem corrigir o atraso (recomendado)? *A decidir no checkpoint do 02-01, recomendação "mediana igual ao número cru" como padrão proposto.*
+4. **Push do protocolo:** quer enviar ao GitHub depois do commit do protocolo, para ter data registrada fora da sua máquina? Sem push a ordem só aparece no histórico local. *Perguntada no mesmo checkpoint; padrão sem push.*
 
 A verificar na execução: agendador, versão do Python, estado do Git e presença do histórico no mini PC; se a segunda terça também chega sem a semana anterior.
 
