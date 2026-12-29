@@ -273,8 +273,11 @@ def test_manifesto_de_clima_truncado_deixa_a_pasta_de_fora(dados):
     ruim = coleta_de_clima(dados, "2027-01-04_100000", 9.0)
     (ruim / "manifesto.json").write_bytes(b"[{")
     with pytest.warns(UserWarning, match="2027-01-04_100000"):
-        assert {v["temp_med"] for v in Arquivo(dados).clima(date(2027, 1, 12)).values()} == {1.0}
-        assert clima.pasta_completa("mosqlimate-clima-semanal-92", dados.parent) != ruim
+        linhas = Arquivo(dados).clima(date(2027, 1, 12))
+    assert {v["temp_med"] for v in linhas.values()} == {1.0}
+    with pytest.warns(UserWarning, match="2027-01-04_100000"):
+        completa = clima.pasta_completa("mosqlimate-clima-semanal-92", dados.parent)
+    assert completa != ruim
 
 
 def test_manifesto_do_historico_truncado_continua_sendo_erro(dados):
