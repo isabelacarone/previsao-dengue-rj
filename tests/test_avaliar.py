@@ -15,6 +15,7 @@ from test_referencias import (
     TOTAIS,
     ZEROS,
     copia,
+    gravar,
     historico,
 )
 
@@ -252,6 +253,7 @@ def test_alvo_ausente_na_verdade_e_contado_sem_nota(real):
 def test_lacunas_saem_no_relatorio_e_nada_e_recriado(real):
     pasta = real / "previsoes/tempo-real"
     prever_na_mao(pasta, date(2027, 1, 12))
+    copia(real, "2027-01-12_120000", serie(12))
     antes = fotografia(pasta)
     _, texto = nota_real(real, date(2027, 1, 27))
     assert "2027-01-05, 2027-01-19, 2027-01-26" in texto
@@ -261,6 +263,7 @@ def test_lacunas_saem_no_relatorio_e_nada_e_recriado(real):
 def test_previsoes_em_outra_pasta(real, tmp_path):
     outra = tmp_path / "do-servidor"
     prever_na_mao(outra)
+    copia(real, "2027-01-04_120000", serie(12))
     _, texto = nota_real(real, date(2027, 1, 13), previsoes=outra)
     assert "Previsões gravadas: 1" in texto and "2027-01-12" in texto and "2027-01-05" not in texto
 
@@ -269,6 +272,28 @@ def test_sem_previsao_nenhuma(real):
     notas, texto = nota_real(real, date(2026, 12, 29))
     assert notas == [] and "Previsões gravadas: 0" in texto and "Semanas-alvo avaliadas: 0" in texto
     assert not (real / "previsoes").exists()
+    assert "Cópias semanais completas encontradas: 0" in texto and "Cópia mais recente: nenhuma" in texto
+
+
+def test_o_relatorio_diz_quantas_copias_achou(real):
+    copia(real, "2027-01-05_120000", serie(12))
+    copia(real, "2027-01-12_120000", serie(12))
+    gravar(real / "brutos/infodengue-semanal/2027-01-19_120000", {RIO: serie(12)})  # incompleta
+    _, texto = nota_real(real, date(2027, 1, 20))
+    assert "Cópias semanais completas encontradas: 2" in texto
+    assert "Cópia mais recente: 2027-01-12_120000" in texto
+
+
+@pytest.mark.parametrize("onde", ["vazia", "um_nivel_acima", "nao_existe"])
+def test_previsao_gravada_sem_copia_na_pasta_e_erro(real, capsys, onde):
+    prever_na_mao(real / "previsoes/tempo-real")
+    copia(real, "2027-03-23_120000", serie(12))
+    (real / "vazia").mkdir()
+    pasta = {"vazia": real / "vazia", "um_nivel_acima": real / "brutos", "nao_existe": real / "nada"}[onde]
+    assert avaliar.tempo_real(real, copias=pasta, hoje=date(2027, 3, 24)) == 1
+    assert "nenhuma cópia semanal completa" in capsys.readouterr().out
+    texto = (real / "derivados/avaliacao/tempo-real.md").read_text(encoding="utf-8")
+    assert "Cópias semanais completas encontradas: 0" in texto
 
 
 def test_csv_que_nao_confere_nao_recebe_nota(real):

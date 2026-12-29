@@ -97,6 +97,11 @@ class Arquivo:
                 return pasta
         return None
 
+    def copias_completas(self) -> list[Path]:
+        """Todas as cópias completas da pasta, da mais antiga para a mais recente."""
+        pastas = self._ler("copias", lambda: sorted(p.parent for p in self.copias.glob("*/manifesto.json")))
+        return [p for p in pastas if self._completa(p)]
+
     def primeira_copia(self, desde, ate):
         """Primeira cópia completa datada de desde até ate, ou None. É a verdade do teste real."""
         for pasta in self._ler("copias", lambda: sorted(p.parent for p in self.copias.glob("*/manifesto.json"))):

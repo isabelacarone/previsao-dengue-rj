@@ -13,7 +13,8 @@ gravada com a nota. Semana sem previsão aparece como lacuna.
 Os resultados ficam em dados/, fora do Git. Cada rodada (cenário e semente) é independente, e rodar em
 vários processos dá os mesmos bytes que em um.
 
-Códigos de saída: 0 gravado; 1 (tempo-real) há previsão que não confere com o registro e ficou sem nota;
+Códigos de saída: 0 gravado; 1 (tempo-real) há previsão que não confere com o registro e ficou sem nota, ou há
+previsões gravadas e nenhuma cópia completa na pasta de cópias;
 5 (passado) há código sem commit ou ele mudou durante a rodada.
 """
 import argparse
@@ -403,12 +404,15 @@ def tempo_real(dados=RAIZ / "dados", copias=None, previsoes=None, hoje=None, rai
         escritor.writerows(notas)
     avaliadas = sum(v is not None for v in verdades.values())
     faltam = lacunas(previsoes, hoje, regras["primeira_terca"])
+    completas = a.copias_completas()
     partes = [f"""# Teste real
 
 Notas das previsões gravadas a cada terça, com os dados que havia no dia. Uma semana só recebe nota {regras["semanas_para_nota"]} semanas depois, contra a primeira cópia semanal com essa idade. O passado com atraso simulado sai em outro relatório, e os dois não se somam.
 
 Situação em {hoje}:
 
+- Cópias semanais completas encontradas: {len(completas)}
+- Cópia mais recente: {completas[-1].name if completas else "nenhuma"}
 - Previsões gravadas: {gravadas}
 - Semanas-alvo previstas: {len(verdades)}
 - Semanas-alvo avaliadas: {avaliadas}
@@ -446,6 +450,10 @@ Situação em {hoje}:
     print(f"gravado em {saida}: {gravadas} previsões, {avaliadas} semanas-alvo avaliadas")
     for nome in problemas:
         print(f"{nome}: não confere com o registro")
+    if gravadas and not completas:
+        # sem isto, um --copias errado deixaria toda semana pendente para sempre
+        print(f"nenhuma cópia semanal completa em {a.copias}; há previsões gravadas, confira --copias")
+        return PROBLEMA
     return PROBLEMA if problemas else GRAVADO
 
 
