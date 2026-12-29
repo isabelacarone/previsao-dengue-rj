@@ -7,9 +7,18 @@ import sys
 from datetime import date, datetime
 
 import pytest
+from test_referencias import (
+    ANGRA,
+    MUNICIPIOS,
+    RIO,
+    SEMANAS,
+    TOTAIS,
+    ZEROS,
+    copia,
+    historico,
+)
 
 from previsao import arquivo, prever
-from test_referencias import ANGRA, MUNICIPIOS, RIO, SEMANAS, TOTAIS, ZEROS, copia, historico
 
 TERCA = datetime(2027, 1, 5, 14, 0)  # primeira terça do teste real
 REGISTRO = {"commit_codigo": "a" * 40, "commits_protocolo": [], "sha256_protocolo": "b" * 64, "python": "3"}
