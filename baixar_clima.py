@@ -3,6 +3,9 @@
 Uso: python baixar_clima.py [--max-minutos N]
      python baixar_clima.py conferir <pasta>
 
+Cada semana ganha uma pasta datada nova, com o período inteiro; as anteriores não são alteradas.
+Uma coleta interrompida é retomada antes. Depois de retomar uma antiga, rode mais uma vez para obter a da semana.
+
 Códigos de saída: 0 completo, 3 tempo esgotado (rode de novo), 4 janela da cópia semanal, 5 outra coleta rodando.
 Usa só a biblioteca padrão, para rodar no servidor sem instalar nada."""
 import argparse, csv, hashlib, json, os, sys, time, urllib.parse
@@ -55,17 +58,18 @@ def travar(raiz):
 
 
 def abrir_pasta(destino, agora):
-    """(pasta, plano) da coleta a retomar ou de uma nova; plano None se a mais recente já terminou."""
+    """(pasta, plano) da coleta a retomar ou de uma nova; plano None se a desta semana já terminou."""
     pastas = sorted(p.parent for p in destino.glob("*/plano.json"))
     for pasta in pastas:
         if not (pasta / "manifesto.json").exists():
             return pasta, json.loads((pasta / "plano.json").read_text(encoding="utf-8"))
-    if pastas:
+    semana_anterior = epiweek(agora.date() - timedelta(days=7))
+    if pastas and json.loads((pastas[-1] / "plano.json").read_text(encoding="utf-8"))["end"] >= semana_anterior:
         return pastas[-1], None
     with open(RAIZ / "municipios_rj.csv", encoding="utf-8") as f:
         municipios = [[l["slug"], int(l["geocodigo"])] for l in csv.DictReader(f)]
     municipios.sort(key=lambda m: PRIMEIROS.index(m[1]) if m[1] in PRIMEIROS else len(PRIMEIROS))
-    plano = {"start": 201001, "end": epiweek(agora.date() - timedelta(days=7)), "per_page": 300,
+    plano = {"start": 201001, "end": semana_anterior, "per_page": 300,
              "precip_fixed": True, "municipios": municipios}
     pasta = destino / agora.strftime("%Y-%m-%d_%H%M%S")
     pasta.mkdir(parents=True)

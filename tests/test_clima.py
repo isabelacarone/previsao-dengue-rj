@@ -90,6 +90,44 @@ def test_retoma_depois_de_queda(raiz, monkeypatch):
     assert bc.conferir(pasta) == 184
 
 
+def pastas_de(raiz):
+    return sorted(p for p in (raiz / "dados/brutos/mosqlimate-clima-semanal-92").iterdir() if p.is_dir())
+
+
+def conteudo(pasta):
+    return {a.name: a.read_bytes() for a in pasta.iterdir()}
+
+
+def test_nova_coleta_na_semana_seguinte(raiz, monkeypatch):
+    api = Api()
+    monkeypatch.setattr(bc, "buscar", api)
+    assert bc.coletar(agora=SEGUNDA) == 0
+    antiga = pasta_unica(raiz)
+    antes = conteudo(antiga)
+    assert bc.coletar(agora=SEGUNDA + timedelta(days=5)) == 0  # sábado da mesma semana
+    assert pasta_unica(raiz) == antiga and len(api.pedidos) == 184
+    assert bc.coletar(agora=SEGUNDA + timedelta(days=7)) == 0
+    velha, nova = pastas_de(raiz)
+    assert velha == antiga and conteudo(antiga) == antes
+    plano = json.loads((nova / "plano.json").read_text(encoding="utf-8"))
+    assert (plano["start"], plano["end"]) == (201001, 202652)
+    assert len(api.pedidos) == 368 and bc.conferir(nova) == 184
+
+
+def test_depois_de_retomar_a_antiga_a_proxima_execucao_pega_a_da_semana(raiz, monkeypatch):
+    monkeypatch.setattr(bc, "buscar", Api(falhar_em=6))
+    with pytest.raises(urllib.error.URLError):
+        bc.coletar(agora=SEGUNDA)
+    antiga = pasta_unica(raiz)
+    monkeypatch.setattr(bc, "buscar", Api())
+    depois = SEGUNDA + timedelta(days=10)
+    assert bc.coletar(agora=depois) == 0 and pasta_unica(raiz) == antiga
+    assert bc.coletar(agora=depois) == 0
+    velha, nova = pastas_de(raiz)
+    assert velha == antiga
+    assert json.loads((nova / "plano.json").read_text(encoding="utf-8"))["end"] == 202652
+
+
 def test_tempo_esgotado(raiz, monkeypatch):
     api = Api()
     monkeypatch.setattr(bc, "buscar", api)
