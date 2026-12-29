@@ -49,16 +49,29 @@ def domingo_de(epiweek):
     return dia
 
 
+def versao(pasta):
+    """Dia em que a coleta terminou: o maior baixado_em do manifesto, ou o nome da pasta se não houver.
+
+    Uma coleta retomada dias depois guarda o nome do dia em que começou.
+    """
+    itens = json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+    return date.fromisoformat(max((i["baixado_em"] for i in itens if "baixado_em" in i), default=pasta.name)[:10])
+
+
 def carregar(raiz=RAIZ):
     """{(geocodigo, data_iniSE): valores}. Semana sem linha ou recente demais não aparece."""
-    pasta = pasta_completa("mosqlimate-clima-semanal-92", raiz)
-    baixado = date.fromisoformat(pasta.name[:10])
+    return carregar_pasta(pasta_completa("mosqlimate-clima-semanal-92", raiz))
+
+
+def carregar_pasta(pasta, ate=None):
+    """Como carregar, para uma coleta escolhida. Com ate, o corte conta do dia mais antigo entre os dois."""
+    corte = min(versao(pasta), ate or date.max) - MARGEM
     linhas = {}
     for item in ler_itens(pasta):
         dia = domingo_de(item["epiweek"])
         if (item["geocodigo"], dia) in linhas:
             raise ValueError(f"semana repetida: {item['geocodigo']} {dia}")
-        if dia + timedelta(days=6) <= baixado - MARGEM:
+        if dia + timedelta(days=6) <= corte:
             linhas[item["geocodigo"], dia] = {c: item[campo] for c, campo in CAMPOS.items()}
     return linhas
 
