@@ -72,7 +72,30 @@ Plans:
   4. A usuária abre uma tabela com o resultado das três referências, de 1 a 4 semanas, nos 92 municípios e em 2023-24, 2024-25 e 2025-26. Ela traz WIS em casos e em log, WIS relativo pela razão das somas e cobertura dos intervalos de 50% e 90%
   5. A cada semana aparece um novo arquivo com a previsão das referências, feita com a cópia real daquela data, e os arquivos anteriores continuam iguais
 
-**Plans**: TBD
+**Plans**: 7 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 02-01-PLAN.md — Protocolo congelado em commit próprio e proveniência
+- [ ] 02-02-PLAN.md — Coleta: nova tentativa em queda e clima semanal
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 02-03-PLAN.md — `ver_em` e atraso simulado
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 02-04-PLAN.md — Três referências, teste de vazamento e previsão semanal
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 02-05-PLAN.md — Instalação no mini PC (antes de 2027-01-05)
+- [ ] 02-06-PLAN.md — Métricas, avaliação do passado e nota do teste real
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 02-07-PLAN.md — Revisão da usuária: tabela, teste real e previsão semanal
 
 **Dependências:**
 
@@ -128,6 +151,6 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
-| 2. Referências e avaliação no tempo | 0/TBD | Not started | - |
+| 2. Referências e avaliação no tempo | 0/7 | Not started | - |
 | 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
