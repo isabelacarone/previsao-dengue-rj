@@ -16,10 +16,12 @@ from test_referencias import (
     TOTAIS,
     ZEROS,
     copia,
+    gravar,
     historico,
 )
 
 from previsao import arquivo, prever
+from previsao.calendario import SEMANA, grade
 
 TERCA = datetime(2027, 1, 5, 14, 0)  # primeira terça do teste real
 REGISTRO = {"commit_codigo": "a" * 40, "commits_protocolo": [], "sha256_protocolo": "b" * 64, "python": "3"}
@@ -71,7 +73,7 @@ def test_grava_uma_vez_com_a_copia_do_dia_e_o_registro(dados):
 
 def test_registro_lista_as_copias_antigas_lidas(dados):
     copia(dados, "2027-01-05_120000", TOTAIS)
-    copia(dados, "2027-05-04_120000", TOTAIS)
+    copia_em(dados, "2027-05-04_120000", date(2027, 4, 25))
     assert rodar(dados, datetime(2027, 5, 4, 14, 0)) == 0
     registro = json.loads((tempo_real(dados) / "2027-05-01.json").read_text(encoding="utf-8"))
     assert {"infodengue-semanal/2027-01-05_120000", "infodengue-semanal/2027-05-04_120000"} <= set(registro["fontes"])
@@ -251,6 +253,82 @@ def test_csv_existente_com_json_ilegivel_nao_e_tocado(dados):
     (pasta / "2027-01-02.json").write_bytes(b"{")
     antes = conteudo(pasta)
     assert rodar(dados) == 1 and conteudo(pasta) == antes
+
+
+def semanas_ate(ultima, desde=date(2024, 1, 7)):
+    return grade(desde, ultima)
+
+
+def copia_em(dados, nome, ultima=date(2026, 12, 20), desde=date(2024, 1, 7), casos=7, **trocas):
+    """Cópia dos 92. trocas: rio e angra, as semanas só desses municípios; os outros têm só as recentes."""
+    semanas = semanas_ate(ultima, desde)
+    recentes = [d for d in semanas if d >= date(2026, 12, 6)]
+    series = {geo: dict.fromkeys(recentes, casos) for geo in MUNICIPIOS}
+    trocas = {"rio": semanas, "angra": semanas} | trocas
+    for chave, geo in (("rio", RIO), ("angra", ANGRA)):
+        series[geo] = dict.fromkeys(trocas[chave], casos)
+    return gravar(dados / "brutos/infodengue-semanal" / nome, series)
+
+
+def recusada(dados, capsys, **opcoes):
+    """Sai com 3, sem publicar, e devolve o que foi dito. Fora do ensaio, a tentativa fica registrada."""
+    assert rodar(dados, **opcoes) == 3
+    saida = capsys.readouterr().out
+    if opcoes.get("ensaio"):
+        assert not list(dados.rglob("tentativas.jsonl")) and not list(dados.rglob("*.csv.tmp"))
+        assert not tempo_real(dados).exists()
+    else:
+        assert list(conteudo(tempo_real(dados))) == ["tentativas.jsonl"]
+        motivo = json.loads((tempo_real(dados) / "tentativas.jsonl").read_text(encoding="utf-8"))["motivo"]
+        assert motivo in saida
+    return saida
+
+
+def test_virada_de_ano_a_janela_que_anda_nao_e_perda(dados):
+    # a cópia de 2026 tem 2024 a 2026; a de 2027 começa em 2025
+    copia_em(dados, "2026-12-29_120000", date(2026, 12, 20), date(2023, 12, 31))
+    copia_em(dados, "2027-01-05_120000", date(2026, 12, 27), date(2024, 12, 29))
+    assert rodar(dados) == 0
+    assert (tempo_real(dados) / "2027-01-02.csv").exists()
+
+
+@pytest.mark.parametrize("ensaio", [False, True])
+def test_copia_que_perdeu_semana_nao_vira_previsao(dados, capsys, ensaio):
+    copia_em(dados, "2026-12-29_120000")
+    semanas = [d for d in semanas_ate(date(2026, 12, 27), date(2025, 1, 5)) if d != date(2025, 6, 1)]
+    copia_em(dados, "2027-01-05_120000", date(2026, 12, 27), date(2024, 12, 29), angra=semanas)
+    saida = recusada(dados, capsys, ensaio=ensaio)
+    assert str(ANGRA) in saida and "perdeu" in saida and str(RIO) not in saida
+
+
+@pytest.mark.parametrize("lacuna, codigo", [(1, 0), (2, 0), (3, 3)])
+def test_lacuna_no_fim_passa_ate_duas_semanas(dados, lacuna, codigo):
+    # sem cópia anterior só vale a regra da lacuna; sábado de referência 2027-01-02
+    ultima = date(2026, 12, 27) - lacuna * SEMANA
+    copia_em(dados, "2027-01-05_120000", date(2026, 12, 27), rio=semanas_ate(ultima))
+    assert rodar(dados) == codigo
+    assert (tempo_real(dados) / "2027-01-02.csv").exists() == (codigo == 0)
+
+
+def test_municipio_sem_nenhuma_semana_e_recusado(dados, capsys):
+    copia_em(dados, "2027-01-05_120000", date(2026, 12, 27), rio=[date(2027, 1, 3)])
+    assert str(RIO) in recusada(dados, capsys)
+
+
+def test_semana_em_curso_e_valor_mudado_nao_sao_perda(dados):
+    # a cópia anterior trazia a semana que estava em curso, e a nova ainda não a traz
+    copia_em(dados, "2026-12-29_120000", date(2026, 12, 27))
+    copia_em(dados, "2027-01-05_120000", casos=5)
+    assert rodar(dados) == 0
+
+
+def test_compara_com_a_copia_completa_anterior_mais_recente(dados, capsys):
+    copia_em(dados, "2026-12-22_120000", date(2026, 12, 13))
+    copia_em(dados, "2026-12-29_120000", date(2026, 12, 20))
+    gravar(dados / "brutos/infodengue-semanal/2027-01-04_120000", {RIO: {date(2026, 12, 20): 1}})  # incompleta
+    copia_em(dados, "2027-01-05_110000", date(2026, 12, 27))  # do próprio dia não serve de anterior
+    copia_em(dados, "2027-01-05_120000", date(2026, 12, 27), angra=semanas_ate(date(2026, 12, 13)))
+    assert str(ANGRA) in recusada(dados, capsys)
 
 
 def test_lacunas_contam_terca_sem_csv_mesmo_sem_tentativa(tmp_path):

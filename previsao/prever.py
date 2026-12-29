@@ -8,8 +8,11 @@ presente quer dizer par completo. Um .json sem CSV sobrou de uma rodada interrom
 --ensaio percorre o mesmo caminho numa pasta temporária, com a cópia mais recente, e apaga tudo. Não é previsão.
 --conferir confere o sha256 do que foi gravado e lista as terças sem previsão. Não mostra valores previstos.
 
-Códigos de saída: 0 gravado (ou já estava), 1 problema no que está gravado, 3 sem cópia completa,
-4 não é terça do teste real, 5 há código sem commit.
+A cópia do dia é recusada se algum município perdeu semanas que a cópia anterior tinha, ou se a última
+semana presente dele está a mais de 2 semanas do sábado de referência. Vale também no --ensaio.
+
+Códigos de saída: 0 gravado (ou já estava), 1 problema no que está gravado, 3 sem cópia completa ou com a
+cópia recusada, 4 não é terça do teste real, 5 há código sem commit.
 """
 import argparse
 import csv
@@ -99,6 +102,12 @@ def rodar(dados=RAIZ / "dados", copias=None, agora=None, ensaio=False, provenien
         copia = a.copia(t)
         if copia is None or not (ensaio or copia.name.startswith(t.isoformat())):
             motivo = "sem cópia completa" + ("" if ensaio else " de hoje")
+            print(f"{motivo}; nada gravado")
+            if not ensaio:
+                _tentativa(destino, agora, motivo)
+            return SEM_COPIA
+        if defeitos := a.defeitos_da_copia(copia, t):
+            motivo = f"cópia {copia.name} com perda: {defeitos}"
             print(f"{motivo}; nada gravado")
             if not ensaio:
                 _tentativa(destino, agora, motivo)

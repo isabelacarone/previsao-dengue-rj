@@ -28,6 +28,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 FONTE_HISTORICO = "infodengue-historico"
 FONTE_COPIAS = "infodengue-semanal"
 FONTE_CLIMA = "mosqlimate-clima-semanal-92"
+LACUNA_MAXIMA = 2  # semanas que podem faltar no fim de uma série da cópia do dia
+SEIS = timedelta(days=6)  # do domingo ao sábado da semana
 
 
 def sabado_ref(t):
@@ -106,6 +108,36 @@ class Arquivo:
         """Casos da semana nessa cópia, ou None. Serve para pontuar, nunca para prever."""
         linha = self._series_da_copia(pasta).get(geo, {}).get(domingo)
         return linha[0] if linha else None
+
+    def defeitos_da_copia(self, pasta: Path, t: date) -> str | None:
+        """Por que a cópia do dia não serve para prever, ou None. Valor mudado não é defeito.
+
+        Serve se nenhum município perdeu semana que estava na cópia completa anterior e nenhum tem a última
+        semana presente a mais de LACUNA_MAXIMA semanas do sábado de referência. Semana fora da janela da
+        cópia nova (na virada do ano ela anda) não é perda, e a que estava em curso na anterior não conta.
+        """
+        dia = date.fromisoformat(pasta.name[:10])
+        anterior = self._ler(("copia", dia - timedelta(days=1)),
+                             lambda: self._escolher_copia(dia - timedelta(days=1)))
+        novas, referencia = self._series_da_copia(pasta), sabado_ref(t)
+        antigas = self._series_da_copia(anterior) if anterior else {}
+        acabadas = sabado_ref(date.fromisoformat(anterior.name[:10])) if anterior else None
+        defeitos = []
+        for geo in self.municipios:
+            serie = novas.get(geo, {})
+            perdidas = [d for d in antigas.get(geo, {})
+                        if d + SEIS <= acabadas and self._na_janela(pasta, d) and d not in serie]
+            if perdidas:
+                defeitos.append(f"{geo} perdeu {len(perdidas)} semana(s) desde {anterior.name}")
+            ultima = max((d for d in serie if d + SEIS <= referencia), default=None)
+            if ultima is None:
+                defeitos.append(f"{geo} sem nenhuma semana acabada")
+            elif (lacuna := (referencia - ultima - SEIS) // SEMANA) > LACUNA_MAXIMA:
+                defeitos.append(f"{geo} sem as últimas {lacuna} semanas")
+        if not defeitos:
+            return None
+        resto = f" e mais {len(defeitos) - 5}" if len(defeitos) > 5 else ""
+        return "; ".join(defeitos[:5]) + resto
 
     def _completa(self, pasta):
         """Só vale a cópia com a dengue dos 92; a sonda de 3 municípios fica de fora."""
