@@ -1,0 +1,105 @@
+# Regras da avaliação, fixadas antes do primeiro cálculo de erro.
+# Qualquer mudança depois do primeiro commit deste arquivo é uma alteração declarada.
+# O commit não foi enviado para fora: a data dele é a do relógio da máquina local.
+
+versao = 1
+
+# Casos notificados. Limitação: os arquivos públicos do SINAN não trazem os descartados,
+# então o alvo não foi conferido contra eles.
+alvo = "casos"
+
+# Versão V0: o passado é tratado como verdade a partir desta coleta do histórico.
+historico = "2026-12-28_143134"
+
+[atraso]
+# As curvas são premissa e não medida. Não mudam quando as cópias semanais mostrarem o atraso real;
+# o atraso medido sai à parte, a partir de umas 10 cópias.
+# idade 0 é a última semana completa, vista na terça. "vistos" é a fração do total final já visível.
+# Fontes, só da cidade do Rio, de 2011 a 2019:
+#   Bastos et al., arXiv 1709.09150
+#   Mizzi et al., arXiv 2112.12101
+#   G. dos Santos, dissertação UFRJ 2023
+# Elas divergem: 95% dos casos em cerca de 9 semanas (Mizzi) ou só em 15 (Santos).
+# O resultado com dados revisados sai à parte, marcado como otimista, e não conta como cenário.
+# Sorteio: por semana, parcelas por idade vindas de uma Dirichlet de parâmetros kappa x incremento
+# da curva, iguais para todos os municípios; por município, binomiais sucessivas. O acumulado
+# nunca diminui e termina no total final.
+kappa = 20
+sementes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+cenarios = ["central", "rapida", "lenta"]
+principal = "central"
+interpolacao = "linear"
+
+[atraso.rapida]
+idades = [0, 1, 3, 5, 9]
+vistos = [0.50, 0.80, 0.90, 0.95, 1.00]
+ultima_ausente = false
+
+[atraso.central]
+idades = [0, 1, 3, 4, 8, 9, 14, 19]
+vistos = [0.35, 0.52, 0.72, 0.77, 0.89, 0.91, 0.95, 1.00]
+ultima_ausente = false
+
+# A última semana ausente é simulada só aqui. Se a ausência for comum nas coletas reais,
+# o número principal (cenário central) sai otimista.
+[atraso.lenta]
+idades = [0, 1, 3, 4, 8, 9, 14, 19]
+vistos = [0.25, 0.45, 0.65, 0.72, 0.85, 0.87, 0.94, 1.00]
+ultima_ausente = true
+
+[horizonte]
+# A previsão sai na terça. O horizonte conta do sábado da última semana completa, mesmo que ela
+# ainda não esteja na API; h = 1 é a semana em andamento.
+horizontes = [1, 2, 3, 4]
+dia = "terça"
+
+[referencias]
+nomes = ["ultima_semana", "ano_anterior", "media_historica"]
+niveis = [0.025, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.975]
+escala_erro = "log1p"
+erros_simetricos = true
+# O valor observado usado no erro é o do alvo na idade 10.
+idade_minima_erro = 10
+# A mediana é o número visto na data, sem corrigir o atraso.
+mediana = "ponto"
+metodo_quantil = "statistics.quantiles, n=40, method=inclusive, cortes 1,2,4,10,20,30,36,38,39"
+# Só a última semana usa g; as outras referências usam g = 0.
+lacuna = "g = semanas faltando entre sabado_ref(t) e a última presente; na origem passada r, o ponto usa a última semana presente com sábado até r - 7g"
+# Vale também para a média histórica.
+se_53_usa_se = 52
+media_historica = "todas as temporadas anteriores à data"
+ano_anterior_ausente = "semana presente anterior"
+
+[metricas]
+escala_principal = "log1p"
+outra_escala = "casos"
+# Município do Rio de Janeiro. Os resumos em casos saem com e sem a capital.
+capital = 3304557
+# Intervalos com os limites inclusivos.
+coberturas = [0.50, 0.90]
+relativo = "razão das somas"
+denominador = "ultima_semana"
+
+[faixas]
+# Cada faixa inclui o limite de baixo e exclui o de cima.
+populacao = [20000, 100000, 500000]
+# População publicada até esta data, o domingo que abre 2023-24.
+data_populacao = 2023-10-08
+# Fração de semanas zeradas, medida sobre as semanas presentes no V0.
+zeros = [0.20, 0.50, 0.80]
+zeros_temporadas = ["2020-21", "2021-22", "2022-23"]
+
+[temporadas]
+# As origens são escolhidas pela semana-alvo.
+teste = ["2023-24", "2024-25", "2025-26"]
+
+[teste_real]
+# Semana sem previsão gravada na própria terça fica como lacuna e não é refeita.
+primeira_terca = 2027-01-05
+# Prazo provisório para dar nota a uma semana.
+semanas_para_nota = 10
+# Os erros de origens anteriores às cópias são simulados com esta curva e esta semente.
+semente = 0
+cenario = "central"
+# No passado, a verdade é o total do V0. O alvo mais recente do V0 tem 11 semanas e,
+# pela curva lenta, ainda estaria incompleto.
