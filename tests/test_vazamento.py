@@ -2,13 +2,23 @@
 from datetime import date, timedelta
 
 import pytest
+from test_arquivo import coleta_de_clima
+from test_referencias import (
+    RIO,
+    SEIS,
+    SEMANAS,
+    TOTAIS,
+    a_mao,
+    copia,
+    historico,
+    por_chave,
+    ultima_presente,
+)
 
 from previsao import clima
 from previsao.arquivo import Arquivo, sabado_ref
 from previsao.calendario import SEMANA
 from previsao.referencias import Referencias
-from test_arquivo import coleta_de_clima
-from test_referencias import RIO, SEIS, SEMANAS, TOTAIS, a_mao, copia, historico, por_chave, ultima_presente
 
 VENENO = 10**6
 CENARIOS = ["central", "rapida", "lenta"]
@@ -31,7 +41,7 @@ def montar(dados, t, envenenado, com_copia):
         for depois in (1, 7):
             dia = t + timedelta(days=depois)
             copia(dados, f"{dia}_120000", dict.fromkeys(SEMANAS, VENENO))
-    coleta_de_clima(dados, "2022-01-01_000000", 1.0)
+    coleta_de_clima(dados, f"{t - SEMANA}_000000", 1.0)
     if envenenado:
         coleta_de_clima(dados, f"{t + SEMANA}_120000", float(VENENO))
     return Arquivo(dados)
@@ -40,7 +50,7 @@ def montar(dados, t, envenenado, com_copia):
 def verificar_sem_vazamento(prever, montar, t):
     limpo, envenenado = montar(envenenado=False), montar(envenenado=True)
     saida = prever(limpo, t)
-    assert saida, "sem saída não há o que verificar"
+    assert all(saida), "sem saída não há o que verificar"
     assert prever(envenenado, t) == saida
 
 
