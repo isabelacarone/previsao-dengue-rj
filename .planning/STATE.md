@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 02-06-PLAN.md; 02-05 ainda aberto
-last_updated: "2026-12-29T19:26:07.250Z"
+stopped_at: Completed 02-07-PLAN.md; falta a verificação da fase
+last_updated: "2026-12-29T19:51:11.054Z"
 last_activity: 2026-12-29
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 10
+  completed_plans: 12
   percent: 25
 ---
 
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** Uma avaliação honesta: a previsão de cada data usa só o que se sabia naquela data, dentro do que os dados permitem, e o resultado sai publicado mesmo que o modelo perca para uma referência simples.
-**Current focus:** Phase 02 — refer-ncias-e-avalia-o-no-tempo
+**Current focus:** Phase 2 — referências e avaliação no tempo
 
 ## Current Position
 
 Phase: 02 (refer-ncias-e-avalia-o-no-tempo) — EXECUTING
-Plan: 5 of 7
-Status: 02-06 concluído; 02-05 não marcado como concluído; falta o 02-07
+Plan: 7 of 7
+Status: Planos concluídos; revisão de código e verificação da fase em andamento
 Last activity: 2026-12-29
 
-Progress: [████████░░] 83%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -85,6 +85,7 @@ None yet.
 - [Phase 4] Licença do InfoDengue e do Mosqlimate não confirmada. Bloqueia a publicação de dados e resultados, mas não o trabalho local. O pedido é redigido na fase 1
 - [Phase 2] Os cenários de atraso se apoiam em números de 2011 a 2016, só da cidade do Rio. O atraso atual no estado não foi medido
 - [Phase 2] A primeira coleta automática rodou em 2026-12-29, sem a semana encerrada no sábado anterior. As referências precisam lidar com essa ausência
+- [Phase 2] Critério 5 e AVAL-07 pendentes: conferir a previsão semanal em 2027-01-05 (14h às 18h) e em 2027-01-12. A chave e a rede do clima com o código novo só se provam em 2027-01-05, às 15h
 
 ## Deferred Items
 
