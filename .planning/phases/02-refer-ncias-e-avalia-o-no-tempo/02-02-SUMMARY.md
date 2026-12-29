@@ -105,3 +105,7 @@ None - no external service configuration required.
 ---
 *Phase: 02-refer-ncias-e-avalia-o-no-tempo*
 *Completed: 2026-12-29*
+
+## Self-Check: PASSED
+
+Arquivos e commits `0c0ae43` e `14f324f` conferidos.
