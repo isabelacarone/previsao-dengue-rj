@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: ready_to_plan
-stopped_at: Phase 1 complete (5/5) — ready to discuss Phase 2
-last_updated: 2026-12-28T22:12:38.238Z
+status: planning
+stopped_at: Phase 2 context gathered
+last_updated: "2026-12-29T15:08:18.976Z"
 last_activity: 2026-12-28
 progress:
   total_phases: 4
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 5
   completed_plans: 5
-  percent: 0
+  percent: 25
 ---
 
 # Project State
@@ -73,9 +73,8 @@ None yet.
 ### Blockers/Concerns
 
 - [Phase 4] Licença do InfoDengue e do Mosqlimate não confirmada. Bloqueia a publicação de dados e resultados, mas não o trabalho local. O pedido é redigido na fase 1
-- [Phase 2] O SINAN público não traz os casos descartados. Decidir entre `casos` e `casprov` antes do primeiro cálculo de erro
 - [Phase 2] Os cenários de atraso se apoiam em números de 2011 a 2016, só da cidade do Rio. O atraso atual no estado não foi medido
-- [Phase 2] A primeira coleta semanal automática está marcada para 2026-12-29 e ainda não foi vista rodando. O teste real depende dela
+- [Phase 2] A primeira coleta automática rodou em 2026-12-29, sem a semana encerrada no sábado anterior. As referências precisam lidar com essa ausência
 
 ## Deferred Items
 
@@ -87,6 +86,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T16:55:40.616Z
-Stopped at: Phase 1 executed, verifying
-Resume file: .planning/phases/01-base-nica/01-CONTEXT.md
+Last session: 2026-12-29T15:08:18.958Z
+Stopped at: Phase 2 context gathered
+Resume file: .planning/phases/02-refer-ncias-e-avalia-o-no-tempo/02-CONTEXT.md
