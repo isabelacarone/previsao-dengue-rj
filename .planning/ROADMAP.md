@@ -91,7 +91,7 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [ ] 02-05-PLAN.md — Instalação no mini PC (antes de 2027-01-05)
-- [ ] 02-06-PLAN.md — Métricas, avaliação do passado e nota do teste real
+- [x] 02-06-PLAN.md — Métricas, avaliação do passado e nota do teste real
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -151,6 +151,6 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
-| 2. Referências e avaliação no tempo | 4/7 | In Progress|  |
+| 2. Referências e avaliação no tempo | 5/7 | In Progress|  |
 | 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |

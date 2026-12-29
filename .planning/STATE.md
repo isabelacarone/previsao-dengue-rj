@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-12-29T18:55:06.871Z"
+stopped_at: Completed 02-06-PLAN.md; 02-05 ainda aberto
+last_updated: "2026-12-29T19:26:07.250Z"
 last_activity: 2026-12-29
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 9
+  completed_plans: 10
   percent: 25
 ---
 
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 
 Phase: 02 (refer-ncias-e-avalia-o-no-tempo) — EXECUTING
 Plan: 5 of 7
-Status: Ready to execute
+Status: 02-06 concluído; 02-05 não marcado como concluído; falta o 02-07
 Last activity: 2026-12-29
 
-Progress: [████████░░] 75%
+Progress: [████████░░] 83%
 
 ## Performance Metrics
 
@@ -56,6 +56,7 @@ Progress: [████████░░] 75%
 | Phase 02 P02 | 10min | 2 tasks | 4 files |
 | Phase 02 P03 | 7min | 2 tasks | 5 files |
 | Phase 02 P04 | 35min | 2 tasks | 7 files |
+| Phase 02 P06 | 25min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -73,6 +74,7 @@ Recent decisions affecting current work:
 - [Phase 02-02]: Clima semanal baixa o período inteiro em pasta nova; retomar uma coleta antiga exige uma segunda execução
 - [Phase 02-03]: Leitura por data: a semana em curso no download do histórico não aparece, e com cópia real o cenário não muda o que se vê
 - [Phase 02-04]: Referências só contam o erro de alvo com idade 10 até a data; o modo real de prever não grava antes da primeira terça; fontes inclui as cópias lidas
+- [Phase 02-06]: Previsão que não confere com o registro fica sem nota no teste real; commit só de documento não descarta a rodada do passado
 
 ### Pending Todos
 
@@ -94,6 +96,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-29T18:55:06.811Z
-Stopped at: Completed 02-04-PLAN.md
+Last session: 2026-12-29T19:26:07.232Z
+Stopped at: Completed 02-06-PLAN.md; 02-05 ainda aberto
 Resume file: None
