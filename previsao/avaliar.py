@@ -24,6 +24,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -259,6 +260,16 @@ Notas das três referências nas temporadas {", ".join(temporadas)}. O que cada 
     return "\n".join(partes)
 
 
+def _mudou(raiz, antes, depois):
+    """Se o código ou o protocolo mudou entre os dois registros. Commit só de documento não conta."""
+    if antes | {"commit_codigo": None} != depois | {"commit_codigo": None}:
+        return True
+    if antes["commit_codigo"] == depois["commit_codigo"]:
+        return False
+    comando = ["git", "diff", "--quiet", antes["commit_codigo"], depois["commit_codigo"], "--", *protocolo.VIGIADOS]
+    return subprocess.run(comando, cwd=raiz, capture_output=True, check=False).returncode != 0
+
+
 def passado(dados=RAIZ / "dados", copias=None, cenarios=None, sementes=None, processos=None, saida=None,
             municipios=None, temporadas=None, raiz=RAIZ, proveniencia=None):
     """Pontua o passado e devolve o código de saída. Os resultados vão para saida (por padrão, dados).
@@ -293,7 +304,7 @@ def passado(dados=RAIZ / "dados", copias=None, cenarios=None, sementes=None, pro
         tarefas = [(i, tmp, dados, copias, raiz, c, s, municipios, temporadas) for i, (c, s) in enumerate(rodadas)]
         resultados = _executar(tarefas, processos)
         try:
-            mudou = conferir() != registro
+            mudou = _mudou(raiz, registro, conferir())
         except RuntimeError as e:
             print(e)
             mudou = True

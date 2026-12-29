@@ -2,6 +2,7 @@ import csv
 import gzip
 import hashlib
 import json
+import subprocess
 from collections import Counter
 from datetime import date, timedelta
 
@@ -152,6 +153,25 @@ def test_codigo_que_muda_durante_a_rodada_nao_publica(dados, tmp_path):
     assert rodar(dados, tmp_path, cenarios=["central"], sementes=[0], temporadas=["2025-26"],
                  proveniencia=lambda: next(registros)) == 5
     assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+def test_commit_so_de_documento_nao_conta_como_codigo_novo(tmp_path):
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path,
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    git("init", "-q")
+    commits = []
+    for nome in ("previsao/a.py", "LEIAME.md", "previsao/b.py"):
+        (tmp_path / nome).parent.mkdir(exist_ok=True)
+        (tmp_path / nome).write_text("x", encoding="utf-8")
+        git("add", nome)
+        git("commit", "-q", "-m", nome)
+        commits.append(git("rev-parse", "HEAD"))
+    primeiro, documento, codigo = (REGISTRO | {"commit_codigo": c} for c in commits)
+    assert not avaliar._mudou(tmp_path, primeiro, documento)
+    assert avaliar._mudou(tmp_path, primeiro, codigo)
+    assert avaliar._mudou(tmp_path, primeiro, primeiro | {"sha256_protocolo": "d" * 64})
 
 
 # Teste real
