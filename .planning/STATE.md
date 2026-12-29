@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 2 context gathered
-last_updated: "2026-12-29T15:39:00.118Z"
-last_activity: 2026-12-29 -- Phase 02 planning complete
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-12-29T18:12:01.298Z"
+last_activity: 2026-12-29
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 12
-  completed_plans: 5
+  completed_plans: 6
   percent: 25
 ---
 
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** Uma avaliação honesta: a previsão de cada data usa só o que se sabia naquela data, dentro do que os dados permitem, e o resultado sai publicado mesmo que o modelo perca para uma referência simples.
-**Current focus:** Phase 2 — referências e avaliação no tempo
+**Current focus:** Phase 02 — refer-ncias-e-avalia-o-no-tempo
 
 ## Current Position
 
-Phase: 2 of 4 (referências e avaliação no tempo)
-Plan: Not started
+Phase: 02 (refer-ncias-e-avalia-o-no-tempo) — EXECUTING
+Plan: 2 of 7
 Status: Ready to execute
-Last activity: 2026-12-29 -- Phase 02 planning complete
+Last activity: 2026-12-29
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
@@ -52,6 +52,7 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: -
 
 *Updated after each plan completion*
+| Phase 02 P01 | 4min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -65,6 +66,7 @@ Recent decisions affecting current work:
 - Fazer duas avaliações: passado com atraso simulado e teste real com as cópias semanais
 - Fechar o v1 com a avaliação do passado; o teste real entra com as semanas que houver
 - Trabalhar localmente sem a licença confirmada, com a publicação bloqueada
+- [Phase 02-01]: Protocolo da avaliação congelado em commit próprio, sem push; última semana ausente só no cenário lento e mediana igual ao número visto
 
 ### Pending Todos
 
@@ -86,6 +88,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-29T15:08:18.958Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-refer-ncias-e-avalia-o-no-tempo/02-CONTEXT.md
+Last session: 2026-12-29T18:12:01.281Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None

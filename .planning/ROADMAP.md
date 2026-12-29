@@ -77,7 +77,7 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 02-01-PLAN.md — Protocolo congelado em commit próprio e proveniência
+- [x] 02-01-PLAN.md — Protocolo congelado em commit próprio e proveniência
 - [ ] 02-02-PLAN.md — Coleta: nova tentativa em queda e clima semanal
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -151,6 +151,6 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
-| 2. Referências e avaliação no tempo | 0/7 | Not started | - |
+| 2. Referências e avaliação no tempo | 1/7 | In Progress|  |
 | 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
