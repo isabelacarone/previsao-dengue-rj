@@ -42,9 +42,13 @@ Cada correção teve um teste que falhava antes. As regras novas (CR-02, WR-02, 
 - Saída 3 por cópia recusada não se resolve sozinha às 18h: é preciso baixar uma cópia nova antes de rodar a previsão de novo.
 - Saída 6 no clima: a pasta foi rejeitada e a próxima execução baixa tudo de novo.
 
+## Instalação
+
+Instalado no servidor em 2026-12-29, com cópia datada dos arquivos trocados. O ensaio da previsão pelo agendador saiu com 0, o que também exercitou no Linux a trava e o `fsync` da pasta. O agendamento da coleta de casos não mudou. A coleta de clima com o código novo ainda não pediu nenhuma página.
+
 ## Limites
 
-- Não provado no Linux: o caminho com `fcntl` e o `fsync` da pasta. Os testes rodaram no Windows.
+- A suíte de testes só rodou no Windows.
 - A cópia anterior do CR-02 é a completa mais recente, mesmo que tenha sido recusada. Se a fonte perder os mesmos dados em duas terças seguidas, a segunda só é barrada pela lacuna no fim da série.
 - Uma cópia recusada continua na pasta e pode servir de dado para origens passadas em semanas seguintes.
 - O WR-04 compara contagens. Se a fonte passar a trazer menos semanas de forma permanente, toda coleta será rejeitada até alguém intervir.
