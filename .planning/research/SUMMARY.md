@@ -58,7 +58,7 @@ Passado e teste real usam o mesmo código; só muda o conteúdo do arquivo de ve
 ## Contradições entre os arquivos
 | # | Tema | O que cada arquivo diz | Resolução recomendada [R] |
 |---|------|------------------------|---------------------------|
-| 1 | Tamanho do atraso | ARCHITECTURE usa só Bastos (2011-12): menos de 50% em 1 semana, menos de 75% em 4, no máximo 90% em 9. PITFALLS soma Koplewitz: cerca de 25% em 1, menos de 50% em 2, 95% em 9 semanas em média [V] | Não escolher um número. Curvas rápida, central e lenta dentro dessas faixas, como premissa. Tudo é da cidade do Rio, de 2011 a 2016 |
+| 1 | Tamanho do atraso | ARCHITECTURE usa só Bastos (2011-12): menos de 50% em 1 semana, menos de 75% em 4, no máximo 90% em 9. PITFALLS soma Mizzi et al. (arXiv 2112.12101): cerca de 25% em 1, menos de 50% em 2, 95% em 9 semanas em média [V] | Não escolher um número. Curvas rápida, central e lenta dentro dessas faixas, como premissa. Tudo é da cidade do Rio, de 2011 a 2016 |
 | 2 | Cenários e sorteio | ARCHITECTURE: sem atraso, base e pessimista, com multinomial. PITFALLS: revisado e três curvas, com beta-binomial | Quatro cenários: revisado e três curvas. Manter o triângulo acumulado, que nunca decresce, e pôr a variação extra nas proporções de cada semana (Dirichlet-multinomial) |
 | 3 | Quando medir o atraso | PITFALLS: com 2 cópias ou mais. ARCHITECTURE: umas 10 | Estimativa exploratória a partir de 2; trocar a premissa só com umas 10 |
 | 4 | Alvo | FEATURES deixa `casos` ou `casprov` em aberto (valores bem diferentes na semana consultada no Rio [V]). PITFALLS exclui `casprov`; os demais supõem `casos` | `casos`, com a diferença declarada. Medir `casprov` na fase 1, sem usá-lo como atributo |
@@ -136,7 +136,7 @@ Lista completa, com URLs, nos quatro arquivos de pesquisa.
 - Regras do desafio Infodengue-Mosqlimate 2026: temporada, quantis e protocolo
 - Documentação do Mosqlimate, hubverse, epiprocess e CDC FluSight: campos, formato, corte por versão e métricas
 ### Secondary (MEDIUM confidence)
-- Bastos et al. e Koplewitz et al.: atraso só na cidade do Rio, de 2011 a 2016
+- Bastos et al. e Mizzi et al. (arXiv 2112.12101): atraso só na cidade do Rio, de 2011 a 2016
 - Bosse et al. e Bracher et al.: WIS e escalas, lidos em trechos ou resumo
 - Slides do desafio 2025
 ### Tertiary (LOW confidence)

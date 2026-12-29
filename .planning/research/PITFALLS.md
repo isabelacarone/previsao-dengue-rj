@@ -50,8 +50,8 @@
 | Fonte | Medida |
 |---|---|
 | Bastos et al., 2011-2012 [V5] | menos de 50% em 1 semana; menos de 75% em 4; não mais de 90% em 9 |
-| Koplewitz et al. [V6] | cerca de 25% após 1 semana; menos de 50% após 2; em média 9 semanas até 95% |
-| Koplewitz et al., por período [V6] | tempo médio até 80%: 4,9 semanas (jan/2012 a mai/2015), cerca de 2 (jun a dez/2015), 4,6 (jan a jul/2016) |
+| Mizzi et al. (arXiv 2112.12101) [V6] | cerca de 25% após 1 semana; menos de 50% após 2; em média 9 semanas até 95% |
+| Mizzi et al. (arXiv 2112.12101), por período [V6] | tempo médio até 80%: 4,9 semanas (jan/2012 a mai/2015), cerca de 2 (jun a dez/2015), 4,6 (jan a jul/2016) |
 
 As fontes divergem e o atraso muda no tempo. Bastos et al. dizem que ele piora em surtos [V5]. Nada disso mede os outros 91 municípios nem 2026.
 
@@ -204,7 +204,7 @@ Isto é leitura das páginas, não parecer jurídico. Próximo passo sugerido: a
 - V3: https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels?tab=overview
 - V4: https://api.mosqlimate.org/docs/datastore/GET/climate/
 - V5: Bastos et al. (2019), https://ar5iv.labs.arxiv.org/html/1709.09150
-- V6: Koplewitz et al., https://ar5iv.labs.arxiv.org/html/2112.12101
+- V6: Mizzi et al. (arXiv 2112.12101), https://ar5iv.labs.arxiv.org/html/2112.12101
 - V7: https://sprint.mosqlimate.org/instructions/ e https://sprint.mosqlimate.org/calendar/
 - V8: Bosse et al. (2023), https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1011393
 - V9: Bracher et al., https://ar5iv.labs.arxiv.org/html/2005.12881
