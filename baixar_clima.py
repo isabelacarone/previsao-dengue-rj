@@ -12,7 +12,7 @@ import argparse, csv, hashlib, json, os, sys, time, urllib.parse
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from baixar import RAIZ, buscar, chave, salvar
+from baixar import RAIZ, buscar, chave, publicar, salvar
 
 URL = "https://api.mosqlimate.org/api/datastore/climate/weekly/?"
 PRIMEIROS = (3304557, 3306305, 3303104)  # os 3 que têm clima diário para conferir
@@ -57,11 +57,19 @@ def travar(raiz):
     return arquivo
 
 
+def ler_manifesto(pasta):
+    """Itens do manifesto, ou None se ele faltar ou estiver ilegível: a coleta não terminou."""
+    try:
+        return json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+
+
 def abrir_pasta(destino, agora):
     """(pasta, plano) da coleta a retomar ou de uma nova; plano None se a desta semana já terminou."""
     pastas = sorted(p.parent for p in destino.glob("*/plano.json"))
     for pasta in pastas:
-        if not (pasta / "manifesto.json").exists():
+        if ler_manifesto(pasta) is None:
             return pasta, json.loads((pasta / "plano.json").read_text(encoding="utf-8"))
     semana_anterior = epiweek(agora.date() - timedelta(days=7))
     if pastas and json.loads((pastas[-1] / "plano.json").read_text(encoding="utf-8"))["end"] >= semana_anterior:
@@ -127,9 +135,7 @@ def fechar(pasta, plano, feitas):
             raise ValueError(f"{slug}: {len(vistas)} linhas, {len(set(vistas))} semanas, total informado {total}")
         faltas[str(geo)] = sorted(set(esperadas) - set(vistas))
     (pasta / "faltas.json").write_text(json.dumps(faltas, indent=1), encoding="utf-8")
-    temporario = pasta / "manifesto.tmp"
-    temporario.write_text(json.dumps(itens, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(temporario, pasta / "manifesto.json")
+    publicar(pasta / "manifesto.json", json.dumps(itens, ensure_ascii=False, indent=1))
 
 
 def coletar(max_minutos=None, agora=None, relogio=time.monotonic):

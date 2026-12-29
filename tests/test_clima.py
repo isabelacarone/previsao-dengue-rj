@@ -170,3 +170,13 @@ def test_calendario_igual_ao_do_projeto():
         dia += timedelta(days=1)
     todas = bc.semanas(201001, 202651)
     assert {201453, 202053, 202553} <= set(todas) and 202453 not in todas
+
+
+def test_manifesto_ilegivel_e_refeito_sem_pedir_de_novo(raiz, monkeypatch):
+    api = Api()
+    monkeypatch.setattr(bc, "buscar", api)
+    assert bc.coletar(agora=SEGUNDA) == 0
+    pasta = pasta_unica(raiz)
+    (pasta / "manifesto.json").write_bytes(b"[{")
+    assert bc.coletar(agora=SEGUNDA) == 0 and len(api.pedidos) == 184
+    assert bc.conferir(pasta) == 184

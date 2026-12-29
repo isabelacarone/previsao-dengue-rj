@@ -60,6 +60,7 @@ def coleta_de_clima(dados, nome, valor, **campos):
 
 @pytest.fixture
 def dados(tmp_path):
+    tmp_path = tmp_path / "dados"
     arquivos = {}
     for geo, slug in MUNICIPIOS.items():
         semanas = [d for d in SEMANAS if (geo, d) != (RIO, FALTA_HISTORICO)]
@@ -254,3 +255,29 @@ def test_comando_mostra_a_origem(dados, capsys):
     assert arquivo.principal(["2026-12-29", "--municipio", str(RIO), "--dados", str(dados)]) == 0
     assert f"cópia {COPIA}" in capsys.readouterr().out
     assert sorted(p for p in dados.rglob("*")) == antes
+
+
+@pytest.mark.parametrize("estragado", [b"", b'[{"arquivo": "a', b"\xc3"])
+def test_manifesto_de_copia_truncado_deixa_a_pasta_de_fora(dados, estragado):
+    copia(dados)
+    ruim = copia(dados, "2027-01-05_120000", casos=300)
+    (ruim / "manifesto.json").write_bytes(estragado)
+    copia(dados, "2027-01-12_120000", casos=400)
+    a = Arquivo(dados)
+    with pytest.warns(UserWarning, match="2027-01-05_120000"):
+        assert a.valor(RIO, date(2026, 12, 20), date(2027, 1, 5)) == 200  # vale a anterior
+    assert a.valor(RIO, date(2026, 12, 20), date(2027, 1, 12)) == 400
+
+
+def test_manifesto_de_clima_truncado_deixa_a_pasta_de_fora(dados):
+    ruim = coleta_de_clima(dados, "2027-01-04_100000", 9.0)
+    (ruim / "manifesto.json").write_bytes(b"[{")
+    with pytest.warns(UserWarning, match="2027-01-04_100000"):
+        assert {v["temp_med"] for v in Arquivo(dados).clima(date(2027, 1, 12)).values()} == {1.0}
+        assert clima.pasta_completa("mosqlimate-clima-semanal-92", dados.parent) != ruim
+
+
+def test_manifesto_do_historico_truncado_continua_sendo_erro(dados):
+    (dados / "brutos/infodengue-historico" / HISTORICO / "manifesto.json").write_bytes(b"[{")
+    with pytest.raises(json.JSONDecodeError):
+        Arquivo(dados).serie(RIO, date(2025, 3, 4))

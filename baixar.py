@@ -3,7 +3,7 @@
 "historico" guarda dengue desde 2010 nos 92 municípios; quem não tiver resposta válida vai para falhas.json.
 "populacao" guarda as estimativas e os Censos do IBGE para os municípios do RJ.
 Cada execução cria uma pasta nova com a data do download; nada é sobrescrito."""
-import csv, hashlib, http.client, json, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import csv, hashlib, http.client, json, os, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,6 +51,18 @@ def salvar(pasta, nome, url, corpo):
         f.write(corpo)
     return {"arquivo": nome, "url": url, "bytes": len(corpo), "sha256": hashlib.sha256(corpo).hexdigest(),
             "baixado_em": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+def publicar(caminho, texto):
+    """Grava por arquivo temporário, para o destino só aparecer inteiro, mesmo com queda de energia."""
+    temporario = caminho.with_suffix(".tmp")
+    try:
+        with open(temporario, "w", encoding="utf-8") as f:
+            f.write(texto)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporario, caminho)
+    finally:
+        temporario.unlink(missing_ok=True)
 
 def casos(pasta, ano_ini=2025, ano_fim=2026, municipios=MUNICIPIOS, paralelos=3, doencas=("dengue", "chikungunya")):
     def um(item):
@@ -128,8 +140,7 @@ def executar(alvo):
     pasta = RAIZ / "dados" / "brutos" / fonte / datetime.now().strftime("%Y-%m-%d_%H%M%S")
     pasta.mkdir(parents=True, exist_ok=False)
     itens = baixa(pasta)
-    with open(pasta / "manifesto.json", "x", encoding="utf-8") as f:
-        json.dump(itens, f, ensure_ascii=False, indent=1)
+    publicar(pasta / "manifesto.json", json.dumps(itens, ensure_ascii=False, indent=1))
     print(pasta.relative_to(RAIZ), len(itens), "arquivos")
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 import http.client
 import io
+import json
 import urllib.error
+from datetime import datetime
 
 import pytest
 
@@ -59,3 +61,24 @@ def test_404_sobe_na_primeira(monkeypatch):
     with pytest.raises(urllib.error.HTTPError):
         baixar.buscar("http://exemplo.invalid")
     assert len(pedidos) == 1
+
+
+def test_manifesto_so_aparece_inteiro(tmp_path, monkeypatch):
+    monkeypatch.setattr(baixar, "RAIZ", tmp_path)
+    monkeypatch.setitem(baixar.FONTES, "casos", (lambda pasta: [{"arquivo": "a.csv"}], "fonte"))
+
+    def queda(descritor):
+        raise OSError("disco cheio")
+
+    sincronizar = baixar.os.fsync
+    monkeypatch.setattr(baixar.os, "fsync", queda)
+    with pytest.raises(OSError, match="disco cheio"):
+        baixar.executar("casos")
+    assert not list(tmp_path.rglob("manifesto.json"))
+
+    monkeypatch.setattr(baixar.os, "fsync", sincronizar)
+    monkeypatch.setattr(baixar, "datetime", type("D", (), {"now": staticmethod(lambda: datetime(2027, 1, 5, 12))}))
+    baixar.executar("casos")
+    [manifesto] = tmp_path.rglob("manifesto.json")
+    assert json.loads(manifesto.read_text(encoding="utf-8")) == [{"arquivo": "a.csv"}]
+    assert list(manifesto.parent.iterdir()) == [manifesto]

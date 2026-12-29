@@ -9,6 +9,7 @@ O endpoint semanal não informa o primeiro dia da semana nem quantos dias entrar
 import hashlib
 import json
 import sys
+import warnings
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -24,11 +25,20 @@ AGREGADOS = {"média": lambda v: sum(v) / len(v), "soma": sum, "mínimo": min, "
 SE_53 = (201453, 202053, 202553)
 
 
+def ler_manifesto(pasta: Path) -> list | None:
+    """Itens do manifesto, ou None, com aviso, se ele estiver ilegível: a pasta é tratada como incompleta."""
+    try:
+        return json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        warnings.warn(f"{pasta.parent.name}/{pasta.name}: manifesto ilegível; pasta fora", stacklevel=2)
+        return None
+
+
 def pasta_completa(fonte, raiz):
-    completas = sorted((raiz / "dados/brutos" / fonte).glob("*/manifesto.json"))
-    if not completas:
-        raise FileNotFoundError(f"nenhuma coleta completa em {fonte}")
-    return completas[-1].parent
+    for manifesto in sorted((raiz / "dados/brutos" / fonte).glob("*/manifesto.json"), reverse=True):
+        if ler_manifesto(manifesto.parent) is not None:
+            return manifesto.parent
+    raise FileNotFoundError(f"nenhuma coleta completa em {fonte}")
 
 
 def ler_itens(pasta):

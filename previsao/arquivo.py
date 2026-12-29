@@ -141,7 +141,8 @@ class Arquivo:
 
     def _completa(self, pasta):
         """Só vale a cópia com a dengue dos 92; a sonda de 3 municípios fica de fora."""
-        return self._ler(("completa", pasta), lambda: set(self.municipios) <= set(_itens_de_dengue(pasta)))
+        return self._ler(("completa", pasta), lambda: clima.ler_manifesto(pasta) is not None
+                         and set(self.municipios) <= set(_itens_de_dengue(pasta)))
 
     def _series_da_copia(self, pasta):
         def ler():
@@ -205,7 +206,8 @@ class Arquivo:
     def _clima(self, t):
         """Coleta de clima mais recente com versão até t; antes de todas, a mais antiga."""
         versoes = self._ler("climas", lambda: sorted(
-            (clima.versao(p.parent), p.parent) for p in (self.dados / "brutos" / FONTE_CLIMA).glob("*/manifesto.json")))
+            (clima.versao(p.parent), p.parent) for p in (self.dados / "brutos" / FONTE_CLIMA).glob("*/manifesto.json")
+            if clima.ler_manifesto(p.parent) is not None))
         ate = [pasta for dia, pasta in versoes if dia <= t]
         if ate:
             return ate[-1]
