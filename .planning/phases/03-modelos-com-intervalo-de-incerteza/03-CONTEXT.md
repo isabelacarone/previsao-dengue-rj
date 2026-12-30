@@ -98,7 +98,7 @@ As decisões acima valem mais que a pesquisa quando houver diferença.
 - `tests/test_vazamento.py`: base para o teste de vazamento dos modelos
 
 ### Established Patterns
-- O código atual usa biblioteca padrão e DuckDB. LightGBM, StatsForecast, NumPy e pandas são dependências novas, e a instalação conjunta no Python 3.14 não foi testada
+- O código atual usa biblioteca padrão e DuckDB. LightGBM, StatsForecast, NumPy e pandas são dependências novas. Ver "Viabilidade medida"
 - `UV_PROJECT_ENVIRONMENT=.venv` antes de qualquer comando `uv`
 - Saída com proveniência; código não commitado é recusado
 - Resultados em `dados/`, fora do Git
@@ -109,8 +109,17 @@ As decisões acima valem mais que a pesquisa quando houver diferença.
 - `previsao/protocolo.py`: `VIGIADOS` precisa incluir o novo arquivo de regras, e a proveniência precisa registrar commit e hash dele
 - `previsao/arquivo.py` lê só dengue, com prefixo fixo. D-15 passa por aí
 - `previsao/prever.py` grava o teste real das referências. O modelo precisa de caminho separado (D-11)
-- O mini PC usa um clone próprio do código. Mudanças locais não chegam lá sozinhas. A glibc para LightGBM não foi conferida
-- As referências completas levaram 548 s em 6 processos. O tempo dos modelos não foi medido: medir uma origem e poucos municípios antes da rodada inteira
+- O mini PC usa um clone próprio do código. Mudanças locais não chegam lá sozinhas.
+- As referências completas levaram 548 s em 6 processos. Para os modelos, ver "Viabilidade medida"
+
+### Viabilidade medida (2026-12-29)
+Ambientes temporários, fora do projeto. Séries reais até junho de 2023, sem calcular erro. As configurações foram só para medir tempo e não são escolha de modelo.
+- LightGBM 4.7.0, StatsForecast 2.1.1, pandas 2.3.3 e NumPy 2.5.5 instalam e rodam juntos no Python 3.14, no Windows e no mini PC (Ubuntu). DuckDB 2.0.1 instalou junto no Windows. O `uv.lock` do projeto ainda não foi refeito
+- **Bloqueio no mini PC:** falta o pacote de sistema `libgomp1`, e sem ele o LightGBM não abre. Com uma cópia temporária da biblioteca, funcionou. A instalação exige administrador e autorização da usuária
+- LightGBM com 234 mil linhas, 21 atributos e 300 árvores: estimativa de 60 s para os 9 quantis no computador (4 threads, com outros testes rodando) e 35 s no mini PC (3 threads). Dois treinos iguais deram a mesma previsão em cada máquina; as máquinas não foram comparadas entre si
+- Com reajuste a cada 4 semanas (39 por rodada), são cerca de 39 min por rodada e 20 h para as 31, uma de cada vez. Falta somar a disputa de D-01 e as comparações. O plano precisa reduzir esse custo sem mudar D-09, por exemplo com reajuste menos frequente
+- AutoARIMA sem sazonalidade: média de 1,9 s para escolher a forma, em 8 municípios, e milésimos de segundo para atualizar. Dá cerca de 3 min por temporada para os 92, em um processo
+- AutoARIMA com sazonalidade de 52 semanas: nenhum ajuste terminou em cerca de 45 s. Não contar com ele; se a sazonalidade anual for necessária, pesquisar termos de Fourier
 
 </code_context>
 
