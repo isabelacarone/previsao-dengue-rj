@@ -124,7 +124,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 03-02-PLAN.md — AutoARIMA e calibração dos intervalos
+- [x] 03-02-PLAN.md — AutoARIMA e calibração dos intervalos
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -183,5 +183,5 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 7/7 | In Progress|  |
-| 3. Modelos com intervalo de incerteza | 1/9 | In Progress|  |
+| 3. Modelos com intervalo de incerteza | 2/9 | In Progress|  |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
