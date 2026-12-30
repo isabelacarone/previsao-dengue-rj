@@ -566,9 +566,9 @@ def test_piloto_mede_a_temporada_mais_recente_e_soma_as_calibracoes(pronta, tmp_
     assert f"calibração do relatório: {no_relatorio} unidades, {experimento._horas(36 * no_relatorio)}" in saida
     primeira = next(l for l in saida if l.startswith("reajuste a cada 8 semanas, mesma"))
     unidades_ = int(re.search(r": (\d+) unidades;", primeira)[1])
-    # 36 s por unidade divididos por 2 processos, mais as duas calibrações, num processo
-    assert primeira.endswith(experimento._horas(18 * unidades_ + 36 * (n + no_relatorio)))
-    assert f"{experimento._horas(18 * n + 36 * n)}, por volta de" in "\n".join(saida)
+    # 72 s de relógio para 2 unidades em paralelo são 36 s por unidade entregue, sem dividir de novo por processo
+    assert primeira.endswith(experimento._horas(36 * unidades_ + 36 * (n + no_relatorio)))
+    assert f"{experimento._horas(36 * n + 36 * n)}, por volta de" in "\n".join(saida)
 
 
 def test_calibracao_do_piloto_nao_usa_previsao_dos_modelos(pronta, tmp_path, monkeypatch):

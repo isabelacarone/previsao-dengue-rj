@@ -487,7 +487,7 @@ def piloto(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, tem
         fator = 1
         if modelo == "lightgbm":  # só a parte do ajuste acompanha o número de reajustes
             fator = 1 - fracao + fracao * ceil(n_datas / semanas) / ceil(n_datas / atual)
-        return sum(u.modelo == modelo for u in lista) * por_unidade[modelo] * fator / processos
+        return sum(u.modelo == modelo for u in lista) * por_unidade[modelo] * fator
 
     disputa = unidades_de_disputa(modelos, disputadas)
     de_teste = [s for s in disputadas if s != modelos["previsao_real"]["temporada"]]
