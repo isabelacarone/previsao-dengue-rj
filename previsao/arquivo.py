@@ -37,10 +37,10 @@ def sabado_ref(t):
     return t - timedelta(days=(t.weekday() - 5) % 7 or 7)
 
 
-def _itens_de_dengue(pasta):
-    """{geocodigo: item} do manifesto. A cópia semanal traz chikungunya no mesmo lugar; ela fica de fora."""
+def _itens_de_dengue(pasta, doenca="dengue"):
+    """{geocodigo: item} do manifesto. A cópia semanal traz chikungunya no mesmo lugar; o prefixo separa."""
     itens = json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
-    return {int(Path(i["arquivo"]).stem.rsplit("_", 1)[1]): i for i in itens if i["arquivo"].startswith("dengue_")}
+    return {int(Path(i["arquivo"]).stem.rsplit("_", 1)[1]): i for i in itens if i["arquivo"].startswith(f"{doenca}_")}
 
 
 class Arquivo:
@@ -49,7 +49,8 @@ class Arquivo:
     Cada arquivo é lido uma vez, com o sha256 conferido. A lista de coletas é a do primeiro acesso.
     """
 
-    def __init__(self, dados=RAIZ / "dados", copias=None, cenario="central", semente=0, raiz=RAIZ):
+    def __init__(self, dados=RAIZ / "dados", copias=None, cenario="central", semente=0, raiz=RAIZ, doenca="dengue"):
+        self.doenca = doenca
         self.dados = Path(dados)
         self.copias = Path(copias) if copias else self.dados / "brutos" / FONTE_COPIAS
         self.protocolo = protocolo.carregar(raiz)
@@ -147,12 +148,12 @@ class Arquivo:
     def _completa(self, pasta):
         """Só vale a cópia com a dengue dos 92; a sonda de 3 municípios fica de fora."""
         return self._ler(("completa", pasta), lambda: clima.ler_manifesto(pasta) is not None
-                         and set(self.municipios) <= set(_itens_de_dengue(pasta)))
+                         and set(self.municipios) <= set(_itens_de_dengue(pasta, self.doenca)))
 
     def _series_da_copia(self, pasta):
         def ler():
             series = {}
-            for geo, item in _itens_de_dengue(pasta).items():
+            for geo, item in _itens_de_dengue(pasta, self.doenca).items():
                 caminho = pasta / item["arquivo"]
                 if hashlib.sha256(caminho.read_bytes()).hexdigest() != item["sha256"]:
                     raise ValueError(f"{caminho.name}: conteúdo diferente do manifesto")

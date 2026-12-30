@@ -1,0 +1,329 @@
+"""Unidade de trabalho do lote: um modelo, uma configuração, um cenário, uma semente e uma temporada.
+
+Uma unidade tem as previsões de todas as datas cujo alvo cai na temporada, com os 9 quantis como saíram do
+modelo. Ela é gravada em dados/previsoes/modelos/unidades, em <chave>.csv.gz e <chave>.json, o .json por
+último. Vale se o .json existe, o sha256 do CSV confere e os arquivos vigiados dos modelos são os mesmos
+(sha256_vigiados). O HEAD do repositório não entra nessa decisão: commit de documento não refaz nada.
+
+É aqui, e só aqui, que a coluna modelo do arquivo vira a chave referencia das linhas em memória.
+"""
+import csv
+import gzip
+import hashlib
+import io
+import json
+import os
+import tempfile
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
+from datetime import date, timedelta
+from pathlib import Path
+
+# modelo_arima vem antes de modelo_lgbm: ele fixa 1 thread antes de o NumPy ser importado
+from previsao import atributos, calibrar, modelo_arima, modelo_lgbm, protocolo
+from previsao import populacao as pop_ibge
+from previsao.arquivo import Arquivo
+from previsao.calendario import SEMANA, semanas_da_temporada
+
+RAIZ = Path(__file__).resolve().parent.parent
+SEIS = timedelta(days=6)  # do domingo ao sábado da semana
+TERCA = timedelta(days=3)  # do sábado de referência à data da previsão
+QUANTIS = [f"q{n}" for n in protocolo.NIVEIS]
+COLUNAS = ["modelo", "geocodigo", "temporada", "sabado_ref", "sabado_alvo", "h", "nivel_recente", *QUANTIS]
+
+# no máximo um contexto por processo: os atributos de um deles já ocupam centenas de MB com os 92 municípios
+_CONTEXTO = {}
+
+
+class Mudou(RuntimeError):
+    """O código ou as regras mudaram durante a rodada."""
+
+
+@dataclass(frozen=True)
+class Unidade:
+    modelo: str  # "lightgbm" ou "autoarima"
+    tamanho_ou_k: str | int  # tamanho do LightGBM ou pares de Fourier do AutoARIMA
+    clima: bool
+    tratamento: str
+    cenario: str
+    semente: int
+    temporada: str
+
+    def __post_init__(self):
+        # sem atraso não há o que tratar; no central, a curva certa é a que o tratamento já supõe
+        if self.cenario == "revisado":
+            object.__setattr__(self, "tratamento", "nao")
+        elif self.cenario == "central" and self.tratamento == "otimista":
+            object.__setattr__(self, "tratamento", "central")
+
+    @property
+    def chave(self) -> str:
+        return (f"{self.modelo}-{self.tamanho_ou_k}-{'com' if self.clima else 'sem'}_clima-trat_{self.tratamento}"
+                f"-{self.cenario}-s{self.semente}-{self.temporada}")
+
+
+def datas(temporadas, horizontes):
+    """{t: {h: (temporada, sábado do alvo)}}, em ordem de data. A mesma conta de avaliar.datas."""
+    saida = {}
+    for temporada in temporadas:
+        for domingo in semanas_da_temporada(temporada):
+            for h in horizontes:
+                sabado = domingo + SEIS
+                saida.setdefault(sabado - h * SEMANA + TERCA, {})[h] = (temporada, sabado)
+    return dict(sorted(saida.items()))
+
+
+@contextmanager
+def _gz(caminho):
+    """Texto compactado sem hora nem nome no cabeçalho, para a mesma entrada dar os mesmos bytes."""
+    with open(caminho, "wb") as f, gzip.GzipFile(filename="", mode="wb", fileobj=f, compresslevel=6, mtime=0) as g, \
+            io.TextIOWrapper(g, encoding="utf-8", newline="") as texto:
+        yield texto
+
+
+@contextmanager
+def substituir(destino: Path):
+    """Caminho temporário na pasta do destino; só vira o destino se o bloco terminar sem erro."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    descritor, temporario = tempfile.mkstemp(suffix=".tmp", dir=destino.parent)
+    os.close(descritor)
+    try:
+        yield Path(temporario)
+        os.replace(temporario, destino)
+    finally:
+        Path(temporario).unlink(missing_ok=True)
+
+
+def gravar_json(destino: Path, conteudo):
+    with substituir(destino) as temporario:
+        temporario.write_text(json.dumps(conteudo, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+
+
+def pasta_unidades(dados) -> Path:
+    return Path(dados) / "previsoes/modelos/unidades"
+
+
+def arquivos(u: Unidade, dados) -> tuple[Path, Path]:
+    """(CSV, .json) da unidade."""
+    pasta = pasta_unidades(dados)
+    return pasta / f"{u.chave}.csv.gz", pasta / f"{u.chave}.json"
+
+
+def vale(u: Unidade, dados, sha256_vigiados: str) -> bool:
+    """Se a unidade está gravada inteira e foi feita com os arquivos vigiados de agora."""
+    tabela, registro = arquivos(u, dados)
+    try:
+        feito = json.loads(registro.read_text(encoding="utf-8"))
+        return (feito["sha256"] == hashlib.sha256(tabela.read_bytes()).hexdigest()
+                and feito["proveniencia"]["sha256_vigiados"] == sha256_vigiados)
+    except (FileNotFoundError, ValueError, KeyError):
+        return False
+
+
+def esquecer():
+    """Solta os atributos e as leituras guardados no processo."""
+    _CONTEXTO.clear()
+
+
+def _contexto(u, dados, raiz, marca):
+    """(arquivo, atributos por data), reaproveitados enquanto nada disto muda."""
+    chave = (str(dados), str(raiz), marca, u.cenario, u.semente, u.tratamento, u.clima)
+    if _CONTEXTO.get("chave") != chave:
+        esquecer()
+        _CONTEXTO.update(chave=chave, arquivo=Arquivo(dados, cenario=u.cenario, semente=u.semente, raiz=raiz),
+                         atributos={})
+    return _CONTEXTO["arquivo"], _CONTEXTO["atributos"]
+
+
+def calcular(u: Unidade, dados, raiz=RAIZ, ate=None, marca=None) -> dict:
+    """A unidade em memória: {linhas, reservas, fontes, segundos, segundos_ajuste, ajustes}. Nada é gravado.
+
+    Com ate, só as datas de previsão até esse dia, no mesmo calendário de reajuste. marca separa o que o
+    processo guarda entre versões do código.
+    """
+    inicio, segundos_ajuste, ajustes = time.monotonic(), 0.0, 0
+    regras = protocolo.carregar_modelos(raiz)
+    a, cache = _contexto(u, dados, raiz, marca)
+    populacao = pop_ibge.carregar(raiz, dados)
+    agenda = datas([u.temporada], a.protocolo["horizonte"]["horizontes"])
+    config = {"fourier": u.tamanho_ou_k, "clima": u.clima, "tratamento": u.tratamento, "regras": regras}
+    saida, reservas, formas, boosters = [], {}, {}, None
+
+    def atributos_de(t, tratamento, clima):
+        return atributos.linhas(a, t, a.municipios, populacao, regras, tratamento, clima)
+
+    for i, (t, alvos) in enumerate(agenda.items()):
+        if ate is not None and t > ate:
+            break
+        if u.modelo == "lightgbm":
+            if t not in cache:
+                cache[t] = atributos_de(t, u.tratamento, u.clima)
+            do_dia = cache[t]
+            if i % regras["reajuste"]["semanas"] == 0:
+                treino = atributos.treino(a, t, a.municipios, populacao, regras, u.tratamento, u.clima, cache)
+                antes = time.monotonic()
+                boosters = modelo_lgbm.treinar([l["x"] for l in treino], [l["z"] for l in treino], regras,
+                                               u.tamanho_ou_k)
+                segundos_ajuste += time.monotonic() - antes
+                ajustes += 1
+            pedidas = [l for l in do_dia if l["h"] in alvos]
+            quantis = modelo_lgbm.prever(boosters, [l["x"] for l in pedidas], [l["b"] for l in pedidas])
+            linhas = [{"referencia": u.modelo, **{c: l[c] for c in ("geocodigo", "h", "sabado_ref", "sabado_alvo")},
+                       "ponto": q[4], "quantis": q} for l, q in zip(pedidas, quantis, strict=True)]
+        elif u.modelo == "autoarima":
+            do_dia = atributos_de(t, u.tratamento, False)  # só pelo nível recente
+            clima_de_t = a.clima(t) if u.clima else None
+            if i == 0:  # a forma é escolhida uma vez por temporada (D-10)
+                antes = time.monotonic()
+                formas = {geo: modelo_arima.escolher_forma(a, geo, t, config, clima_de_t) for geo in a.municipios}
+                segundos_ajuste += time.monotonic() - antes
+                ajustes += 1
+            linhas = []
+            for geo in a.municipios:
+                novas, usadas = modelo_arima.prever(formas[geo], a, geo, t, config, clima_de_t)
+                linhas += [l for l in novas if l["h"] in alvos]
+                for r in usadas:
+                    reservas[geo, r["motivo"]] = reservas.get((geo, r["motivo"]), 0) + 1
+        else:
+            raise ValueError(f"modelo desconhecido: {u.modelo}")
+        # o nível recente agrupa a calibração e é o mesmo nos dois modelos
+        niveis = {(l["geocodigo"], l["sabado_ref"]): l["nivel_recente"] for l in do_dia}
+        saida += [l | {"temporada": u.temporada, "nivel_recente": niveis[l["geocodigo"], l["sabado_ref"]]}
+                  for l in linhas]
+    return {"linhas": saida,
+            "reservas": [{"geocodigo": geo, "motivo": m, "datas": n} for (geo, m), n in sorted(reservas.items())],
+            "fontes": a.fontes(max(agenda)), "segundos": time.monotonic() - inicio,
+            "segundos_ajuste": segundos_ajuste, "ajustes": ajustes}
+
+
+def rodar_unidade(u: Unidade, dados, raiz=RAIZ, ate=None, registro=None):
+    """Calcula e grava a unidade; devolve os segundos, ou None se ela já valia.
+
+    Com ate, devolve o resultado de calcular e não grava: unidade parcial não pode valer como inteira.
+    registro é a proveniência da rodada; sem ele, é pedida aqui.
+    """
+    if ate is not None:
+        return calcular(u, dados, raiz, ate)
+    registro = registro or protocolo.proveniencia_modelos(raiz)
+    sha = registro["sha256_vigiados"]
+    if vale(u, dados, sha):
+        return None
+    feito = calcular(u, dados, raiz, marca=sha)
+    # as regras são lidas do disco a cada unidade: se mudaram no meio, o resultado não pode levar o sha antigo
+    if protocolo._sha256_vigiados(raiz) != sha:
+        raise Mudou(f"arquivo vigiado mudou durante {u.chave}; unidade não gravada")
+    tabela, do_registro = arquivos(u, dados)
+    do_registro.unlink(missing_ok=True)
+    with substituir(tabela) as temporario, _gz(temporario) as f:
+        escritor = csv.writer(f, lineterminator="\n")
+        escritor.writerow(COLUNAS)
+        for l in feito["linhas"]:
+            escritor.writerow([l["referencia"], l["geocodigo"], l["temporada"], l["sabado_ref"], l["sabado_alvo"],
+                               l["h"], l["nivel_recente"], *l["quantis"]])
+    gravar_json(do_registro, {
+        "unidade": asdict(u), "sha256": hashlib.sha256(tabela.read_bytes()).hexdigest(), "proveniencia": registro,
+        "fontes": feito["fontes"], "segundos": round(feito["segundos"], 1), "reservas": feito["reservas"]})
+    return feito["segundos"]
+
+
+def ler_unidade(u: Unidade, dados) -> list[dict]:
+    """Linhas da unidade, na ordem das datas, com a chave referencia."""
+    with gzip.open(arquivos(u, dados)[0], "rt", encoding="utf-8", newline="") as f:
+        saida = []
+        for l in csv.DictReader(f):
+            quantis = [float(l[c]) for c in QUANTIS]
+            saida.append({"referencia": l["modelo"], "geocodigo": int(l["geocodigo"]), "temporada": l["temporada"],
+                          "sabado_ref": date.fromisoformat(l["sabado_ref"]),
+                          "sabado_alvo": date.fromisoformat(l["sabado_alvo"]), "h": int(l["h"]),
+                          "nivel_recente": float(l["nivel_recente"]), "ponto": quantis[4], "quantis": quantis})
+    return saida
+
+
+def calibrar_unidade(u: Unidade, anterior: Unidade | None, a: Arquivo, dados, regras) -> tuple[list, list]:
+    """(linhas de u com os quantis calibrados, um registro de calibrar por data), na ordem de ler_unidade.
+
+    Os erros vêm da própria unidade e de anterior, a mesma configuração na temporada anterior. a é qualquer
+    Arquivo dos mesmos dados; o cenário e a semente usados são os da unidade.
+    """
+    a = a.com(u.cenario, u.semente)
+    atuais = ler_unidade(u, dados)
+    passadas = (ler_unidade(anterior, dados) if anterior else []) + atuais
+    por_data = {}
+    for linha in atuais:
+        por_data.setdefault(linha["sabado_ref"], []).append(linha)
+    saida, registros = [], []
+    for sabado, linhas in por_data.items():
+        novas, registro = calibrar.calibrar(passadas, linhas, a, sabado + TERCA, regras)
+        saida += novas
+        registros.append(registro)
+    return saida, registros
+
+
+def _preparar_processos():
+    # antes de criar os filhos: eles herdam o ambiente
+    for variavel in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ.setdefault(variavel, "1")
+    os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+
+
+def executar(unidades: list, dados, raiz, registro, processos=6, conferir=None):
+    """Roda as unidades que ainda não valem. Depois de cada uma, confere o código e as regras.
+
+    Levanta Mudou se sha256_vigiados mudou ou há arquivo vigiado sujo. O andamento só mostra a unidade e o
+    tempo. conferir é trocável no teste.
+    """
+    conferir = conferir or (lambda: protocolo.proveniencia_modelos(raiz))
+    sha = registro["sha256_vigiados"]
+    pendentes = [u for u in dict.fromkeys(unidades) if not vale(u, dados, sha)]
+
+    def depois(i, u, segundos):
+        print(f"unidade {i} de {len(pendentes)}: {u.chave}, {segundos or 0:.0f} s", flush=True)
+        try:
+            agora = conferir()
+        except RuntimeError as e:
+            raise Mudou(str(e)) from None
+        if agora["sha256_vigiados"] != sha:
+            raise Mudou("o código ou as regras mudaram durante a rodada")
+
+    _preparar_processos()
+    esquecer()
+    try:
+        if processos == 1:
+            for i, u in enumerate(pendentes, 1):
+                depois(i, u, rodar_unidade(u, dados, raiz, registro=registro))
+        elif pendentes:
+            executor = ProcessPoolExecutor(max_workers=min(processos, len(pendentes)))
+            try:
+                futuros = {executor.submit(rodar_unidade, u, dados, raiz, None, registro): u for u in pendentes}
+                for i, futuro in enumerate(as_completed(futuros), 1):
+                    depois(i, futuros[futuro], futuro.result())
+            finally:
+                executor.shutdown(cancel_futures=True)
+    finally:
+        esquecer()
+
+
+def _tempos(u, dados, raiz):
+    """(segundos, segundos em ajuste) de uma unidade calculada e jogada fora."""
+    feito = calcular(u, dados, raiz)
+    return feito["segundos"], feito["segundos_ajuste"]
+
+
+def cronometrar(u: Unidade, dados, raiz=RAIZ, processos=6) -> tuple[float, float]:
+    """(tempo de relógio de `processos` cópias da unidade em paralelo, fração do tempo gasta em ajuste).
+
+    Nada é gravado nem devolvido das previsões.
+    """
+    _preparar_processos()
+    esquecer()
+    inicio = time.monotonic()
+    if processos == 1:
+        tempos = [_tempos(u, dados, raiz)]
+    else:
+        with ProcessPoolExecutor(max_workers=processos) as executor:
+            tempos = [f.result() for f in [executor.submit(_tempos, u, dados, raiz) for _ in range(processos)]]
+    relogio = time.monotonic() - inicio
+    esquecer()
+    return relogio, sum(a for _, a in tempos) / max(sum(s for s, _ in tempos), 1e-9)
