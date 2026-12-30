@@ -475,11 +475,11 @@ A calibração é o único pedaço feito à mão (poucas linhas).
 
 ## Open Questions (RESOLVED)
 
-Resolvidas por padrão, definido no planejamento. A usuária ainda não decidiu nenhuma e pode mudar cada uma no checkpoint do plano 03-01.
+A usuária confirmou a 1 e a 2 em 2026-12-30. Na 3, ofereceu o notebook ligado sem parar até domingo, 2027-01-03; o mini PC continua fora do lote.
 
-1. **Veredito de clima e atraso: um por modelo ou só do escolhido?** O escolhido pode mudar entre temporadas, o que misturaria modelos. Padrão: um por modelo. (RESOLVED: padrão em uso, ainda aberto para a usuária mudar no checkpoint do 03-01.)
-2. **Para a previsão real de 2026-27, vale a mesma regra (disputa em 2023-24, 2024-25 e 2025-26)?** Usa temporadas de teste como passado, com a regra escrita antes. Padrão: sim. (RESOLVED: padrão em uso, ainda aberto para a usuária mudar no checkpoint do 03-01.)
-3. **Pode deixar o computador rodando duas noites (cerca de 20 h no total)?** Padrão: sim, com reajuste a cada 8 semanas; se o piloto projetar mais de 24 h só de LightGBM, 13 semanas. (RESOLVED: padrão em uso, ainda aberto para a usuária mudar no checkpoint do 03-01.)
+1. **Veredito de clima e atraso: um por modelo ou só do escolhido?** O escolhido pode mudar entre temporadas, o que misturaria modelos. Um por modelo. (RESOLVED: confirmado pela usuária em 2026-12-30.)
+2. **Para a previsão real de 2026-27, vale a mesma regra (disputa em 2023-24, 2024-25 e 2025-26)?** Usa temporadas de teste como passado, com a regra escrita antes. Sim. (RESOLVED: confirmado pela usuária em 2026-12-30.)
+3. **Pode deixar o computador rodando duas noites (cerca de 20 h no total)?** Padrão: sim, com reajuste a cada 8 semanas; se o piloto projetar mais de 24 h só de LightGBM, 13 semanas. (RESOLVED: notebook disponível sem parar até 2027-01-03, oferta da usuária em 2026-12-30; se o lote não couber até lá, perguntar antes de começar.)
 
 ## Environment Availability
 
