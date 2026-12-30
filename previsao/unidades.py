@@ -31,6 +31,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 SEIS = timedelta(days=6)  # do domingo ao sábado da semana
 TERCA = timedelta(days=3)  # do sábado de referência à data da previsão
 QUANTIS = [f"q{n}" for n in protocolo.NIVEIS]
+MODELOS = ("lightgbm", "autoarima")
+TROCA = {"nao": "central", "central": "nao"}
 COLUNAS = ["modelo", "geocodigo", "temporada", "sabado_ref", "sabado_alvo", "h", "nivel_recente", *QUANTIS]
 
 # no máximo um contexto por processo: os atributos de um deles já ocupam centenas de MB com os 92 municípios
@@ -64,6 +66,11 @@ class Unidade:
                 f"-{self.cenario}-s{self.semente}-{self.temporada}")
 
 
+def temporada_antes(temporada: str, n: int = 1) -> str:
+    ano = int(temporada[:4]) - n
+    return f"{ano}-{(ano + 1) % 100:02d}"
+
+
 def datas(temporadas, horizontes):
     """{t: {h: (temporada, sábado do alvo)}}, em ordem de data. A mesma conta de avaliar.datas."""
     saida = {}
@@ -73,6 +80,32 @@ def datas(temporadas, horizontes):
                 sabado = domingo + SEIS
                 saida.setdefault(sabado - h * SEMANA + TERCA, {})[h] = (temporada, sabado)
     return dict(sorted(saida.items()))
+
+
+def unidades_de_teste(regras, modelos, escolhas) -> list[Unidade]:
+    """escolhas é {S: {"melhor": {modelo: configuração}, "escolhido": configuração}} das temporadas de teste.
+
+    Para cada S, a melhor configuração de cada modelo roda em S-1 (o aquecimento da calibração) e em S.
+    """
+    sementes, cenarios = modelos["sementes"], regras["atraso"]["cenarios"]
+    principal_ = regras["atraso"]["principal"]
+    saida = []
+    for temporada, escolha in escolhas.items():
+        for m in MODELOS:
+            c = escolha["melhor"][m]
+            proprias = sementes["escolhido" if escolha["escolhido"]["modelo"] == m else "comparacoes"]
+            sem_tratamento_trocado = c | {"tratamento": TROCA[c["tratamento"]]}
+            blocos = [(c, cenarios, proprias),
+                      (sem_tratamento_trocado, cenarios, sementes["comparacoes"]),
+                      (c | {"clima": not c["clima"]}, [principal_], sementes["comparacoes"]),
+                      # o limite otimista (D-05) não disputa; no central ele é o próprio tratamento
+                      (c | {"tratamento": "otimista"}, [x for x in cenarios if x != principal_],
+                       sementes["comparacoes"]),
+                      (c, ["revisado"], sementes["revisado"])]
+            saida += [Unidade(**config, cenario=cenario, semente=semente, temporada=t)
+                      for t in (temporada_antes(temporada), temporada)
+                      for config, onde, quais in blocos for cenario in onde for semente in quais]
+    return list(dict.fromkeys(saida))
 
 
 @contextmanager

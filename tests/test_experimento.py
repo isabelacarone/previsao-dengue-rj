@@ -4,6 +4,9 @@ A raiz de cada teste é um repositório git com as regras reduzidas, e a proveni
 que roda é o do projeto, e os arquivos vigiados são os da raiz sintética.
 """
 import ast
+import csv
+import gzip
+import hashlib
 import io
 import json
 import os
@@ -22,7 +25,7 @@ from test_referencias import gravar
 
 pytest.importorskip("lightgbm")
 
-from previsao import avaliar, experimento, protocolo, unidades
+from previsao import avaliar, experimento, metricas, protocolo, relatorio_modelos, unidades
 from previsao.arquivo import Arquivo, sabado_ref
 from previsao.referencias import Referencias
 from previsao.unidades import Unidade
@@ -752,3 +755,100 @@ def test_segundo_lote_sai_sem_mexer_em_nada(armada, capsys):
     with pytest.raises(Queda):
         lancar(dados, raiz, executar=cair)
     assert list((dados / "derivados/modelos").glob("anterior-*"))
+
+
+# --- notas e quantis
+
+REFERENCIAS = ("previsoes/retrospectiva/notas.csv.gz", "previsoes/retrospectiva/quantis.csv.gz",
+               "derivados/avaliacao/passado.csv", "derivados/avaliacao/passado.md",
+               "derivados/avaliacao/passado.json")
+
+
+def sha256_de(dados, nomes):
+    return {n: hashlib.sha256((dados / n).read_bytes()).hexdigest() for n in nomes}
+
+
+def ler_gz(caminho):
+    with gzip.open(caminho, "rt", encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+@pytest.fixture(scope="module")
+def ensaio(tmp_path_factory):
+    """avaliar.passado e depois o lote inteiro, com duas sementes e uma temporada de teste."""
+    dados, raiz = preparar(tmp_path_factory.mktemp("ensaio"))
+    for nome, antes, depois in (("protocolo.toml", r"(?m)^sementes = .*$", "sementes = [0, 1]"),
+                                ("modelos.toml", r"(?m)^minimo = .*$", "minimo = 5")):
+        (raiz / nome).write_text(re.sub(antes, depois, (raiz / nome).read_text(encoding="utf-8")), encoding="utf-8")
+    commitar(raiz, "regras do ensaio")
+    assert avaliar.passado(dados, temporadas=[DISPUTADA], processos=1, raiz=raiz) == 0
+    antes = sha256_de(dados, REFERENCIAS)
+    # o relatório do lote é trocado pelo de mentira; o de verdade é chamado pelos testes
+    assert experimento.lote(dados, 4, raiz=raiz, temporadas=[DISPUTADA], relatar=falso_relatar([])) == 0
+    return dados, raiz, antes
+
+
+def pontuar(dados, raiz):
+    return relatorio_modelos.pontuar(dados, raiz, protocolo.proveniencia_modelos(raiz))
+
+
+@pytest.fixture(scope="module")
+def pontuado(ensaio, tmp_path_factory):
+    dados, raiz = copiar(ensaio[:2], tmp_path_factory.mktemp("pontuado"))
+    pontuar(dados, raiz)
+    return dados, raiz
+
+
+def test_caso_das_referencias_sem_previsao_para(ensaio, tmp_path):
+    dados, raiz = copiar(ensaio[:2], tmp_path)
+    saidas = [f"derivados/modelos/{n}" for n in ("notas-modelos.csv.gz", "quantis-modelos.csv.gz",
+                                                 "erros-usados.csv")]
+    antes = sha256_de(dados, saidas)
+    with gzip.open(dados / REFERENCIAS[0], "at", encoding="utf-8", newline="") as f:
+        f.write(f"ultima_semana,central,0,{RIO},{DISPUTADA},2030-01-05,1,1,1,1,1\n")
+    with pytest.raises(RuntimeError, match="sem previsão"):
+        pontuar(dados, raiz)
+    assert sha256_de(dados, saidas) == antes
+
+
+def test_passado_de_outro_protocolo_para(ensaio, tmp_path):
+    dados, raiz = copiar(ensaio[:2], tmp_path)
+    caminho = dados / "derivados/avaliacao/passado.json"
+    feito = json.loads(caminho.read_text(encoding="utf-8"))
+    feito["proveniencia"]["sha256_protocolo"] = "0" * 64
+    caminho.write_text(json.dumps(feito), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="protocolo"):
+        pontuar(dados, raiz)
+
+
+def test_quantis_uma_linha_por_nota_e_o_wis_confere(pontuado):
+    dados, raiz = pontuado
+    pasta = dados / "derivados/modelos"
+    notas, quantis = ler_gz(pasta / "notas-modelos.csv.gz"), ler_gz(pasta / "quantis-modelos.csv.gz")
+    chaves = ("modelo", "config", "cenario", "semente", "geocodigo", "temporada", "h", "sabado_alvo")
+    assert len(notas) == len({tuple(n[c] for c in chaves) for n in notas}) == len(quantis) > 0
+    assert [[n[c] for c in chaves] for n in notas] == [[q[c] for c in chaves] for q in quantis]
+    assert {n["temporada"] for n in notas} == {DISPUTADA}
+    assert {n["modelo"] for n in notas} == {"lightgbm", "autoarima"}
+
+    a, mudou = Arquivo(dados, raiz=raiz), False
+    for n, linha in zip(notas, quantis):
+        brutos = [float(linha[f"q{nivel}"]) for nivel in protocolo.NIVEIS]
+        calibrados = [float(linha[f"cal_q{nivel}"]) for nivel in protocolo.NIVEIS]
+        for q in (brutos, calibrados):
+            assert q[0] >= 0 and q == sorted(q)
+        mudou = mudou or brutos != calibrados
+        y = a.total(int(n["geocodigo"]), date.fromisoformat(n["sabado_alvo"]) - experimento.SEIS)
+        assert float(n["wis"]) == round(metricas.wis(calibrados, y), 6)
+        assert float(n["wis_log"]) == round(metricas.wis_log(calibrados, y), 6)
+    assert mudou
+
+    # os mesmos casos das referências, rodada por rodada
+    casos = lambda linhas: {(l["cenario"], l["semente"], l["geocodigo"], l["sabado_alvo"], l["h"]) for l in linhas}
+    referencias = casos(ler_gz(dados / REFERENCIAS[0]))
+    assert casos(notas) <= referencias
+    assert {c[:2] for c in casos(notas)} == {c[:2] for c in referencias}
+
+    erros = list(csv.DictReader((pasta / "erros-usados.csv").read_text(encoding="utf-8").splitlines()))
+    assert erros and set(erros[0]) == {"unidade", "data", "primeira", "ultima", "h", "faixa", "erros"}
+    assert all(e["ultima"] < e["data"] for e in erros if e["ultima"])

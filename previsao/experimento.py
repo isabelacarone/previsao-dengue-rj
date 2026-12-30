@@ -40,15 +40,13 @@ from statistics import fmean
 from previsao import metricas, protocolo, unidades
 from previsao.arquivo import Arquivo, sabado_ref
 from previsao.referencias import IDADE, SEIS, Referencias
-from previsao.unidades import Unidade, datas
+from previsao.unidades import MODELOS, TROCA, Unidade, datas, temporada_antes, unidades_de_teste
 
 RAIZ = Path(__file__).resolve().parent.parent
 FEITO, FALTA, SEM_COMMIT, SEM_MODELO, RODANDO = 0, 1, 5, 6, 7
 # o que o relatório grava em dados/derivados/modelos
 SAIDAS = ("modelos.csv", "modelos.md", "modelos.json", "notas-modelos.csv.gz", "quantis-modelos.csv.gz",
           "erros-usados.csv")
-MODELOS = ("lightgbm", "autoarima")
-TROCA = {"nao": "central", "central": "nao"}
 
 
 class Recusa(RuntimeError):
@@ -60,11 +58,6 @@ class JaRodando(RuntimeError):
 
 
 # --- o que roda
-
-
-def temporada_antes(temporada: str, n: int = 1) -> str:
-    ano = int(temporada[:4]) - n
-    return f"{ano}-{(ano + 1) % 100:02d}"
 
 
 def temporadas_disputadas(regras, modelos) -> list[str]:
@@ -90,32 +83,6 @@ def unidades_de_disputa(modelos, disputadas) -> list[Unidade]:
             for c in candidatos(modelos)
             for temporada in temporadas_de_disputa(modelos, disputadas)
             for semente in modelos["sementes"]["disputa"]]
-
-
-def unidades_de_teste(regras, modelos, escolhas) -> list[Unidade]:
-    """escolhas é {S: {"melhor": {modelo: configuração}, "escolhido": configuração}} das temporadas de teste.
-
-    Para cada S, a melhor configuração de cada modelo roda em S-1 (o aquecimento da calibração) e em S.
-    """
-    sementes, cenarios = modelos["sementes"], regras["atraso"]["cenarios"]
-    principal_ = regras["atraso"]["principal"]
-    saida = []
-    for temporada, escolha in escolhas.items():
-        for m in MODELOS:
-            c = escolha["melhor"][m]
-            proprias = sementes["escolhido" if escolha["escolhido"]["modelo"] == m else "comparacoes"]
-            sem_tratamento_trocado = c | {"tratamento": TROCA[c["tratamento"]]}
-            blocos = [(c, cenarios, proprias),
-                      (sem_tratamento_trocado, cenarios, sementes["comparacoes"]),
-                      (c | {"clima": not c["clima"]}, [principal_], sementes["comparacoes"]),
-                      # o limite otimista (D-05) não disputa; no central ele é o próprio tratamento
-                      (c | {"tratamento": "otimista"}, [x for x in cenarios if x != principal_],
-                       sementes["comparacoes"]),
-                      (c, ["revisado"], sementes["revisado"])]
-            saida += [Unidade(**config, cenario=cenario, semente=semente, temporada=t)
-                      for t in (temporada_antes(temporada), temporada)
-                      for config, onde, quais in blocos for cenario in onde for semente in quais]
-    return list(dict.fromkeys(saida))
 
 
 # --- disputa
