@@ -20,9 +20,14 @@ def ler_publicacoes(raiz=RAIZ):
         return {int(l["ano_referencia"]): date.fromisoformat(l["publicado_em"]) for l in csv.DictReader(f)}
 
 
-def carregar(raiz=RAIZ):
-    """Linhas com geocodigo, pop, pop_ano_ref e pop_publicada_em, da coleta completa mais recente."""
-    completas = sorted((raiz / "dados/brutos/ibge-populacao").glob("*/manifesto.json"))
+def carregar(raiz=RAIZ, dados=None):
+    """Linhas com geocodigo, pop, pop_ano_ref e pop_publicada_em, da coleta completa mais recente.
+
+    dados é a pasta dados/ de onde ler a coleta; sem ela, a da raiz. As publicações e os municípios são
+    sempre os da raiz.
+    """
+    dados = Path(dados) if dados else raiz / "dados"
+    completas = sorted((dados / "brutos/ibge-populacao").glob("*/manifesto.json"))
     if not completas:
         raise FileNotFoundError("nenhuma população completa; rode python baixar.py populacao")
     publicacoes, linhas = ler_publicacoes(raiz), []

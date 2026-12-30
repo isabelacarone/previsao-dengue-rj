@@ -1,0 +1,73 @@
+"""Vazamento nos modelos: envenenar o que é posterior a t não muda nada, e o código errado é acusado."""
+from datetime import date, timedelta
+from math import log1p
+
+import pytest
+from sintetico import VENENO, montar
+from test_vazamento import CENARIOS, verificar_sem_vazamento
+
+from previsao import atributos, populacao, protocolo
+from previsao.arquivo import Arquivo, sabado_ref
+from previsao.calendario import SEMANA
+
+pytest.importorskip("lightgbm")
+from previsao import modelo_lgbm
+
+T = date(2025, 3, 4)
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["simulado", "com_copia"])
+def pastas(request, tmp_path_factory):
+    """{envenenado: (Arquivo, população, regras)}. A leitura é uma só para todas as combinações."""
+    saida = {}
+    for envenenado in (False, True):
+        dados, raiz = montar(tmp_path_factory.mktemp("v"), envenenado, T, com_copia=request.param)
+        saida[envenenado] = (Arquivo(dados, raiz=raiz), populacao.carregar(raiz, dados),
+                             protocolo.carregar_modelos(raiz))
+    return saida
+
+
+def prever(construtor, tratamento, clima):
+    """Atributos e quantis em t, treinando também em t. O repr compara NaN com NaN."""
+    def fazer(montado, t):
+        a, pop, regras = montado
+        treino = atributos.treino(a, t, a.municipios, pop, regras, tratamento, clima)
+        boosters = modelo_lgbm.treinar([l["x"] for l in treino], [l["z"] for l in treino], regras, "pequeno")
+        linhas = construtor(a, t, a.municipios, pop, regras, tratamento, clima)
+        return repr(linhas), modelo_lgbm.prever(boosters, [l["x"] for l in linhas], [l["b"] for l in linhas])
+    return fazer
+
+
+def montagem(pastas, cenario):
+    def fazer(envenenado):
+        a, pop, regras = pastas[envenenado]
+        return a.com(cenario=cenario), pop, regras
+    return fazer
+
+
+def le_semana_seguinte(a, t, *args):
+    """Errada de propósito: a semana 0 é a que termina depois do sábado de referência."""
+    linhas = atributos.linhas(a, t, *args)
+    for l in linhas:
+        seguinte = sabado_ref(t) - timedelta(days=6) + SEMANA
+        l["x"][0] = log1p(a.total(l["geocodigo"], seguinte)) - l["b"]
+    return linhas
+
+
+@pytest.mark.parametrize("clima", [False, True])
+@pytest.mark.parametrize("tratamento", ["nao", "central"])
+@pytest.mark.parametrize("cenario", CENARIOS)
+def test_o_que_e_posterior_nao_muda_os_quantis(pastas, cenario, tratamento, clima):
+    verificar_sem_vazamento(prever(atributos.linhas, tratamento, clima), montagem(pastas, cenario), T)
+
+
+def test_controle_positivo_ler_a_semana_seguinte_e_acusado(pastas):
+    with pytest.raises(AssertionError):
+        verificar_sem_vazamento(prever(le_semana_seguinte, "central", False), montagem(pastas, "central"), T)
+
+
+def test_o_veneno_esta_nos_dados(pastas):
+    (limpo, pop_limpa, _), (envenenado, pop_envenenada, _) = pastas[False], pastas[True]
+    seguinte = sabado_ref(T) - timedelta(days=6) + SEMANA
+    assert envenenado.total(3304557, seguinte) == VENENO != limpo.total(3304557, seguinte)
+    assert max(l["pop"] for l in pop_envenenada) > VENENO > max(l["pop"] for l in pop_limpa)
