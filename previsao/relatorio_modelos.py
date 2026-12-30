@@ -393,8 +393,9 @@ def _escolha(r, raiz):
     texto = (tabela(cabecalho_reserva, reservas) if reservas else "Nenhum município caiu na reserva.")
     return (f"{tabela(cabecalho, corpo)}\n\nA temporada da previsão real não tem nota aqui: ela ainda não "
             "aconteceu.\n\n### Municípios na reserva do AutoARIMA\n\nQuando o ajuste do AutoARIMA falha num "
-            "município, ou o modelo que sai não serve, a previsão dele repete o último valor visto, com o "
-            f"intervalo tirado das variações recentes.\n\n{texto}\n")
+            "município, ou o modelo que sai não serve, a previsão dele repete o valor da última semana "
+            "presente (já corrigido do atraso, nas versões com tratamento), com o intervalo tirado das variações "
+            f"recentes.\n\n{texto}\n")
 
 
 def _correcoes(raiz):

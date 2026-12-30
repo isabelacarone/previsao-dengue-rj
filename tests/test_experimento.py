@@ -1097,3 +1097,6 @@ def test_cada_secao_tem_as_colunas_de_metrica(completo):
     assert "limite otimista" in texto and "acerta a curva usada na simulação" in texto
     assert "revisado (otimista)" in texto and "**" in texto and "—" not in texto
     assert "Correções de defeito depois do primeiro resultado: nenhuma." in texto
+    # a reserva usa a série tratada: com tratamento ela não repete o que foi visto
+    assert "repete o valor da última semana presente (já corrigido do atraso, nas versões com tratamento)" in texto
+    assert "último valor visto" not in texto
