@@ -128,7 +128,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 03-03-PLAN.md — Unidades retomáveis, disputa por temporada e trava
+- [x] 03-03-PLAN.md — Unidades retomáveis, disputa por temporada e trava
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -183,5 +183,5 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 7/7 | In Progress|  |
-| 3. Modelos com intervalo de incerteza | 2/9 | In Progress|  |
+| 3. Modelos com intervalo de incerteza | 3/9 | In Progress|  |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |

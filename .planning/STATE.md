@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Fase 3: plano 03-02 concluído (modelos.toml sem commit); fase 2 aguarda as terças de janeiro"
-last_updated: "2026-12-30T18:08:04.226Z"
+stopped_at: "Fase 3: plano 03-03 concluído (modelos.toml sem commit); fase 2 aguarda as terças de janeiro"
+last_updated: "2026-12-30T18:55:08.105Z"
 last_activity: 2026-12-30
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 21
-  completed_plans: 14
+  completed_plans: 15
   percent: 25
 ---
 
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
-Plan: 3 of 9
+Plan: 4 of 9
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2026-12-30 -- Plano 03-02 concluído; próximo: 03-03
+Last activity: 2026-12-30 -- Plano 03-03 concluído; próximo: 03-04 e 03-05
 
-Progress: [███████░░░] 67%
+Progress: [███████░░░] 71%
 
 ## Performance Metrics
 
@@ -59,6 +59,7 @@ Progress: [███████░░░] 67%
 | Phase 02 P06 | 25min | 2 tasks | 5 files |
 | Phase 03 P01 | 15min | 3 tasks | 11 files |
 | Phase 03 P02 | 30min | 2 tasks | 6 files |
+| Phase 03 P03 | 47min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -82,6 +83,7 @@ Recent decisions affecting current work:
 - [Phase 03-01]: LightGBM 4.7.0 aceito com o CVE-2026-92786; nunca carregar modelo de arquivo nem calcular SHAP
 - [Phase 03-01]: Lote no notebook; começa sem nova pergunta se o ensaio de tempo projetar fim até 2027-01-03
 - [Phase 03-02]: Falha, forma sem dinâmica ou saída não finita do AutoARIMA caem no passeio aleatório, registrado; calibrar() não filtra por configuração, cenário ou semente, quem chama passa as linhas certas
+- [Phase 03-03]: Saída do lote vale pelo sha256 dos arquivos vigiados; a trava de D-08 também exige HEAD descendente do commit do primeiro resultado
 
 ### Pending Todos
 
@@ -105,6 +107,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T18:08:04.209Z
-Stopped at: Fase 3: plano 03-02 concluído (modelos.toml sem commit); fase 2 aguarda as terças de janeiro
-Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-03-PLAN.md
+Last session: 2026-12-30T18:54:55.852Z
+Stopped at: Fase 3: plano 03-03 concluído (modelos.toml sem commit); fase 2 aguarda as terças de janeiro
+Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-04-PLAN.md
