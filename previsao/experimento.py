@@ -187,6 +187,22 @@ def _selecao_pronta(dados, registro, disputadas):
     return None
 
 
+def _selecao_com_outra_entrada(feita, dados, raiz) -> list[str]:
+    """Frases sobre o que mudou desde a escolha gravada."""
+    a = Arquivo(dados, raiz=raiz)
+    frases = [frase for temporada, fontes in feita.get("fontes", {}).items()
+              for frase in unidades.entradas_mudadas(fontes, unidades.entradas(temporada, dados, raiz, a))]
+    return [f"{frase}, em selecao.json" for frase in dict.fromkeys(frases)]
+
+
+def _entradas_mudadas(dados, raiz, registro, disputadas) -> list[str]:
+    """Unidades ou escolha deste código feitas com outro histórico, clima ou população."""
+    frases = unidades.unidades_com_outra_entrada(dados, raiz, registro["sha256_vigiados"])
+    if feita := _selecao_pronta(dados, registro, disputadas):
+        frases += _selecao_com_outra_entrada(feita, dados, raiz)
+    return frases
+
+
 @contextmanager
 def _um_por_vez(dados):
     """Um lote por vez. A trava é do sistema e cai com o processo; o arquivo que fica não bloqueia ninguém."""
@@ -336,6 +352,8 @@ def _lote(dados, processos, raiz, modelos, temporadas, conferir, relatar, execut
     _conferir_trava(dados, raiz, registro)
     regras = protocolo.carregar(raiz)
     disputadas = temporadas or temporadas_disputadas(regras, modelos)
+    if frases := _entradas_mudadas(dados, raiz, registro, disputadas):
+        raise Recusa(unidades.recusa_de_entrada(frases))
 
     def rodar(lista):
         executar(lista, dados, raiz, registro, processos)
@@ -350,10 +368,14 @@ def _lote(dados, processos, raiz, modelos, temporadas, conferir, relatar, execut
     _armar(dados, *(registro[c] for c in ("commit_codigo", "sha256_modelos", "sha256_vigiados")))
     selecao = _selecao_pronta(dados, registro, disputadas)
     if selecao is None:
+        # o que a escolha leu, para a retomada recusar outra entrada
+        a = Arquivo(dados, raiz=raiz)
+        fontes = {s: unidades.entradas(s, dados, raiz, a)
+                  for s in temporadas_de_disputa(modelos, disputadas)}
         escolhas = disputar(dados, raiz, modelos, disputadas)
         sem_mudanca()
         selecao = {"sha256_modelos": registro["sha256_modelos"], "sha256_vigiados": registro["sha256_vigiados"],
-                   "commit": registro["commit_codigo"], "temporadas": escolhas}
+                   "commit": registro["commit_codigo"], "fontes": fontes, "temporadas": escolhas}
         unidades.gravar_json(pasta_saidas(dados) / "selecao.json", selecao)
     de_teste = [s for s in disputadas if s != modelos["previsao_real"]["temporada"]]
     rodar(unidades_de_teste(regras, modelos, {s: selecao["temporadas"][s] for s in de_teste}))
@@ -388,7 +410,11 @@ def conferir(dados=RAIZ / "dados", disputa=False, doenca="dengue", raiz=RAIZ, te
     if disputa:
         # com selecao.json a trava está armada
         temporada = modelos["previsao_real"]["temporada"]
-        pronta = _selecao_pronta(dados, registro, [temporada]) is not None
+        feita = _selecao_pronta(dados, registro, [temporada])
+        frases = _selecao_com_outra_entrada(feita, dados, raiz) if feita else []
+        for frase in frases:
+            print(f"a entrada mudou. {frase}")
+        pronta = feita is not None and not frases
         print(f"a escolha de {temporada} {'está' if pronta else 'não está'} pronta")
         return FEITO if pronta else FALTA
 
@@ -404,6 +430,7 @@ def conferir(dados=RAIZ / "dados", disputa=False, doenca="dengue", raiz=RAIZ, te
     lista = list(dict.fromkeys(lista))
     if faltam := sum(not unidades.vale(u, dados, sha) for u in lista):
         problemas.append(f"faltam {faltam} de {len(lista)} unidades")
+    problemas += [f"a entrada mudou. {frase}" for frase in _entradas_mudadas(dados, raiz, registro, disputadas)]
     feito = _ler_json(pasta / "saidas.json") or {}
     hashes = feito.get("arquivos", {}) if feito.get("sha256_vigiados") == sha else {}
     if ruins := [n for n in ("selecao.json", *SAIDAS)

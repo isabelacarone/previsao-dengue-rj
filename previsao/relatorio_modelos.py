@@ -18,8 +18,8 @@ from datetime import date
 from pathlib import Path
 from statistics import fmean
 
-from previsao import metricas, protocolo, unidades
-from previsao.arquivo import Arquivo
+from previsao import metricas, populacao, protocolo, unidades
+from previsao.arquivo import FONTE_HISTORICO, Arquivo
 from previsao.referencias import NOMES, SEIS
 from previsao.relatorio_dados import tabela
 from previsao.unidades import Unidade
@@ -53,6 +53,18 @@ def _somar(somas, chave, valores):
 def _largura(q):
     baixo, alto = metricas.LIMITES[0.90]
     return q[alto] - q[baixo]
+
+
+def _juntar_fontes(fontes, novas):
+    """Soma as fontes de uma unidade às do relatório. A mesma coleta não pode ter dois conteúdos, e o histórico
+    e a população têm de ser um só em todas as unidades."""
+    for chave, sha in novas.items():
+        nome = chave.split("/")[0]
+        outras = [c for c in fontes if c.split("/")[0] == nome and c != chave]
+        if nome in (FONTE_HISTORICO, populacao.FONTE) and outras:
+            raise RuntimeError(f"as unidades usam duas coletas de {unidades.ENTRADAS[nome]}: {outras[0]} e {chave}")
+        if fontes.setdefault(chave, sha) != sha:
+            raise RuntimeError(f"a fonte {chave} aparece com dois sha256 nas unidades: {fontes[chave][:8]} e {sha[:8]}")
 
 
 def _conferir_passado(dados, proveniencia):
@@ -121,7 +133,7 @@ def pontuar(dados, raiz, proveniencia) -> dict:
                     if not unidades.vale(unidade, dados, sha):
                         raise RuntimeError(f"falta a unidade {unidade.chave}, ou ela é de outro código")
                     feito = _ler_json(unidades.arquivos(unidade, dados)[1])
-                    fontes |= feito["fontes"]
+                    _juntar_fontes(fontes, feito["fontes"])
                     if unidade == u and u.modelo == "autoarima":
                         reservas[unidade] = feito["reservas"]
                 brutas = unidades.ler_unidade(u, dados)

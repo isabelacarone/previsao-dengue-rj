@@ -807,6 +807,94 @@ def test_segundo_lote_sai_sem_mexer_em_nada(armada, capsys):
     assert list((dados / "derivados/modelos").glob("anterior-*"))
 
 
+# --- entradas na retomada
+
+
+def nova_populacao(dados):
+    """Uma coleta posterior, com um valor retificado."""
+    origem = next((dados / "brutos/ibge-populacao").iterdir())
+    destino = origem.parent / "2027-01-04_000000"
+    shutil.copytree(origem, destino)
+    corpo = (destino / "populacao.json").read_bytes().replace(b'"2021": "', b'"2021": "1')
+    (destino / "populacao.json").write_bytes(corpo)
+    item = {"arquivo": "populacao.json", "sha256": hashlib.sha256(corpo).hexdigest()}
+    (destino / "manifesto.json").write_text(json.dumps([item]), encoding="utf-8")
+    return destino
+
+
+def test_unidade_registra_a_populacao(feito):
+    dados = feito[0]
+    registro = next(unidades.pasta_unidades(dados).glob("*.json"))
+    assert "ibge-populacao/2026-12-28_000000" in json.loads(registro.read_text(encoding="utf-8"))["fontes"]
+    selecao = json.loads((dados / "derivados/modelos/selecao.json").read_text(encoding="utf-8"))
+    assert selecao["fontes"] and all("ibge-populacao/2026-12-28_000000" in f for f in selecao["fontes"].values())
+
+
+def test_copia_e_clima_novos_nao_invalidam_nada(armada, capsys):
+    dados, raiz = armada
+    gravar(dados / "brutos/infodengue-semanal/2027-01-05_120000", {geo: {d: 0 for d in SEMANAS} for geo in GEOS})
+    clima = next((dados / "brutos/mosqlimate-clima-semanal-92").iterdir())
+    shutil.copytree(clima, clima.parent / "2027-01-04_120000")
+    assert experimento.conferir(dados, raiz=raiz, temporadas=[DISPUTADA]) == 0
+    capsys.readouterr()
+    assert lancar(dados, raiz, executar=unidades.executar, relatar=falso_relatar([])) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_populacao_nova_na_retomada_e_recusada(armada, capsys):
+    dados, raiz = armada
+    nova = nova_populacao(dados)
+    antes = foto(dados)
+    assert lancar(dados, raiz) == 5 and foto(dados) == antes
+    saida = capsys.readouterr().out
+    for trecho in ("população: gravado com 2026-12-28_000000", f"agora {nova.name}", "unidade(s)", "selecao.json"):
+        assert trecho in saida
+    assert "histórico:" not in saida and "clima:" not in saida
+    assert experimento.conferir(dados, raiz=raiz, temporadas=[DISPUTADA]) == 1
+    assert "população" in capsys.readouterr().out
+    shutil.rmtree(nova)
+    assert experimento.conferir(dados, raiz=raiz, temporadas=[DISPUTADA]) == 0
+
+
+def test_executar_nao_mistura_entradas(pronta, tmp_path):
+    dados, raiz = copiar(pronta, tmp_path)
+    registro = protocolo.proveniencia_modelos(raiz)
+    lista = [lgbm(), lgbm(semente=1)]
+
+    def chega_outra():
+        nova_populacao(dados)
+        return registro
+
+    # chega no meio: a unidade seguinte não é gravada
+    with pytest.raises(unidades.Mudou, match="população"):
+        unidades.executar(lista, dados, raiz, registro, processos=1, conferir=chega_outra)
+    assert unidades.arquivos(lista[0], dados)[1].exists() and not unidades.arquivos(lista[1], dados)[1].exists()
+    with pytest.raises(unidades.Mudou, match="população"):  # e a retomada também recusa
+        unidades.executar(lista, dados, raiz, registro, processos=1)
+
+
+def test_historico_reescrito_e_recusado(armada, capsys):
+    dados, raiz = armada
+    manifesto = dados / "brutos/infodengue-historico" / protocolo.carregar(raiz)["historico"] / "manifesto.json"
+    manifesto.write_bytes(manifesto.read_bytes() + b" ")
+    assert lancar(dados, raiz) == 5 and "histórico: gravado com" in capsys.readouterr().out
+
+
+def test_relatorio_para_com_a_mesma_fonte_em_dois_conteudos(ensaio, tmp_path):
+    dados, raiz = copiar(ensaio[:2], tmp_path)
+    modelos = protocolo.carregar_modelos(raiz)
+    selecao = json.loads((dados / "derivados/modelos/selecao.json").read_text(encoding="utf-8"))
+    lista = experimento.unidades_de_teste(protocolo.carregar(raiz), modelos, selecao["temporadas"])
+    registro = unidades.arquivos(lista[1], dados)[1]
+    feito = json.loads(registro.read_text(encoding="utf-8"))
+    chave = next(c for c in feito["fontes"] if c.startswith("ibge-populacao/"))
+    for trocas, trecho in ((feito["fontes"] | {chave: "0" * 64}, "dois sha256"),
+                           ({"ibge-populacao/2027-01-04_000000": "0" * 64}, "duas coletas de população")):
+        registro.write_text(json.dumps(feito | {"fontes": trocas}), encoding="utf-8")
+        with pytest.raises(RuntimeError, match=trecho):
+            pontuar(dados, raiz)
+
+
 # --- notas e quantis
 
 REFERENCIAS = ("previsoes/retrospectiva/notas.csv.gz", "previsoes/retrospectiva/quantis.csv.gz",

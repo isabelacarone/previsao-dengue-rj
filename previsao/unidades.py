@@ -25,7 +25,7 @@ from pathlib import Path
 # modelo_arima vem antes de modelo_lgbm: ele fixa 1 thread antes de o NumPy ser importado
 from previsao import atributos, calibrar, modelo_arima, modelo_lgbm, protocolo
 from previsao import populacao as pop_ibge
-from previsao.arquivo import Arquivo
+from previsao.arquivo import FONTE_CLIMA, FONTE_HISTORICO, Arquivo
 from previsao.calendario import SEMANA, semanas_da_temporada
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -35,6 +35,9 @@ QUANTIS = [f"q{n}" for n in protocolo.NIVEIS]
 MODELOS = ("lightgbm", "autoarima")
 TROCA = {"nao": "central", "central": "nao"}
 COLUNAS = ["modelo", "geocodigo", "temporada", "sabado_ref", "sabado_alvo", "h", "nivel_recente", *QUANTIS]
+
+# entradas que a retomada confere. As cópias semanais ficam de fora: as datas do lote são anteriores a elas
+ENTRADAS = {FONTE_HISTORICO: "histórico", FONTE_CLIMA: "clima", pop_ibge.FONTE: "população"}
 
 # no máximo um contexto por processo: os atributos de um deles já ocupam centenas de MB com os 92 municípios
 _CONTEXTO = {}
@@ -228,7 +231,7 @@ def calcular(u: Unidade, dados, raiz=RAIZ, ate=None, marca=None, copias=None) ->
                   for l in linhas]
     return {"linhas": saida,
             "reservas": [{"geocodigo": geo, "motivo": m, "datas": n} for (geo, m), n in sorted(reservas.items())],
-            "fontes": a.fontes(max(agenda)), "segundos": time.monotonic() - inicio,
+            "fontes": a.fontes(max(agenda)) | pop_ibge.fonte(raiz, dados), "segundos": time.monotonic() - inicio,
             "segundos_ajuste": segundos_ajuste, "ajustes": ajustes}
 
 
@@ -242,11 +245,54 @@ def _escrever(destino: Path, linhas):
                                l["h"], l["nivel_recente"], *l["quantis"]])
 
 
-def rodar_unidade(u: Unidade, dados, raiz=RAIZ, ate=None, registro=None):
+def entradas(temporada: str, dados, raiz=RAIZ, a=None) -> dict:
+    """{fonte/pasta: sha256 do manifesto} do histórico, do clima e da população que uma unidade leria agora."""
+    a = a or Arquivo(dados, raiz=raiz)
+    t = max(datas([temporada], a.protocolo["horizonte"]["horizontes"]))
+    fontes = a.fontes(t) | pop_ibge.fonte(raiz, dados)
+    return {chave: sha for chave, sha in fontes.items() if chave.split("/")[0] in ENTRADAS}
+
+
+def entradas_mudadas(gravadas: dict, atuais: dict) -> list[str]:
+    """O que difere, uma frase por entrada. gravadas são as fontes de uma saída; atuais, as de entradas."""
+    def de(fontes, nome):
+        quais = [f"{c.split('/', 1)[1]} (sha256 {s[:8]})" for c, s in sorted(fontes.items()) if c.split("/")[0] == nome]
+        return ", ".join(quais) or "nenhuma"
+
+    return [f"{rotulo}: gravado com {de(gravadas, nome)}, agora {de(atuais, nome)}"
+            for nome, rotulo in ENTRADAS.items() if de(gravadas, nome) != de(atuais, nome)]
+
+
+def unidades_com_outra_entrada(dados, raiz, sha256_vigiados) -> list[str]:
+    """Frases sobre as unidades deste código feitas com outro histórico, clima ou população. Só lê manifestos."""
+    a, atuais, quantas = None, {}, {}
+    for caminho in sorted(pasta_unidades(dados).glob("*.json")):
+        try:
+            feito = json.loads(caminho.read_text(encoding="utf-8"))
+            if feito["proveniencia"]["sha256_vigiados"] != sha256_vigiados:
+                continue
+            temporada, fontes = feito["unidade"]["temporada"], feito["fontes"]
+        except (ValueError, KeyError, TypeError):
+            continue  # registro ilegível: vale já recusa a unidade, e ela é refeita
+        a = a or Arquivo(dados, raiz=raiz)
+        if temporada not in atuais:
+            atuais[temporada] = entradas(temporada, dados, raiz, a)
+        for frase in entradas_mudadas(fontes, atuais[temporada]):
+            quantas[frase] = quantas.get(frase, 0) + 1
+    return [f"{frase}, em {n} unidade(s)" for frase, n in quantas.items()]
+
+
+def recusa_de_entrada(frases) -> str:
+    return ("a entrada mudou desde o que já está gravado. " + "; ".join(frases) + ". Para retomar, devolva a "
+            "entrada anterior (tire a coleta nova de dados/brutos)")
+
+
+def rodar_unidade(u: Unidade, dados, raiz=RAIZ, ate=None, registro=None, esperadas=None):
     """Calcula e grava a unidade; devolve os segundos, ou None se ela já valia.
 
     Com ate, devolve o resultado de calcular e não grava: unidade parcial não pode valer como inteira.
-    registro é a proveniência da rodada; sem ele, é pedida aqui.
+    registro é a proveniência da rodada; sem ele, é pedida aqui. esperadas é {temporada: entradas do começo da
+    rodada}: unidade calculada com outra não é gravada.
     """
     if ate is not None:
         return calcular(u, dados, raiz, ate)
@@ -258,6 +304,8 @@ def rodar_unidade(u: Unidade, dados, raiz=RAIZ, ate=None, registro=None):
     # as regras são lidas do disco a cada unidade: se mudaram no meio, o resultado não pode levar o sha antigo
     if protocolo._sha256_vigiados(raiz) != sha:
         raise Mudou(f"arquivo vigiado mudou durante {u.chave}; unidade não gravada")
+    if esperadas and (frases := entradas_mudadas(feito["fontes"], esperadas[u.temporada])):
+        raise Mudou(f"{recusa_de_entrada(frases)}; {u.chave} não foi gravada")
     tabela, do_registro = arquivos(u, dados)
     do_registro.unlink(missing_ok=True)
     _escrever(tabela, feito["linhas"])
@@ -319,7 +367,11 @@ def executar(unidades: list, dados, raiz, registro, processos=6, conferir=None):
     """
     conferir = conferir or (lambda: protocolo.proveniencia_modelos(raiz))
     sha = registro["sha256_vigiados"]
+    if frases := unidades_com_outra_entrada(dados, raiz, sha):
+        raise Mudou(recusa_de_entrada(frases))
     pendentes = [u for u in dict.fromkeys(unidades) if not vale(u, dados, sha)]
+    a = Arquivo(dados, raiz=raiz) if pendentes else None
+    esperadas = {s: entradas(s, dados, raiz, a) for s in sorted({u.temporada for u in pendentes})}
 
     def depois(i, u, segundos):
         print(f"unidade {i} de {len(pendentes)}: {u.chave}, {segundos or 0:.0f} s", flush=True)
@@ -335,11 +387,12 @@ def executar(unidades: list, dados, raiz, registro, processos=6, conferir=None):
     try:
         if processos == 1:
             for i, u in enumerate(pendentes, 1):
-                depois(i, u, rodar_unidade(u, dados, raiz, registro=registro))
+                depois(i, u, rodar_unidade(u, dados, raiz, registro=registro, esperadas=esperadas))
         elif pendentes:
             executor = ProcessPoolExecutor(max_workers=min(processos, len(pendentes)))
             try:
-                futuros = {executor.submit(rodar_unidade, u, dados, raiz, None, registro): u for u in pendentes}
+                futuros = {executor.submit(rodar_unidade, u, dados, raiz, None, registro, esperadas): u
+                           for u in pendentes}
                 for i, futuro in enumerate(as_completed(futuros), 1):
                     depois(i, futuros[futuro], futuro.result())
             finally:

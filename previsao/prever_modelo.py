@@ -182,9 +182,6 @@ def _gravar(pasta, a, t, escolha, proveniencia, agora, dados, copias, raiz, mode
                            p["quantis"][calibrar.MEDIANA], *p["quantis"]])
     conteudo = texto.getvalue().encode("utf-8")
     fontes |= a.fontes(t)  # depois da calibração, para incluir as cópias que ela leu
-    # a população também é entrada do modelo; a coleta usada é a completa mais recente, como em populacao.carregar
-    coleta = max((Path(dados) / "brutos/ibge-populacao").glob("*/manifesto.json"))
-    fontes[f"ibge-populacao/{coleta.parent.name}"] = hashlib.sha256(coleta.read_bytes()).hexdigest()
     registro = json.dumps({"proveniencia": proveniencia, "unidade": asdict(u), "selecao_sha256": sha256_selecao,
                            "reservas": feito["reservas"], "fontes": fontes,
                            "sha256": hashlib.sha256(conteudo).hexdigest(),

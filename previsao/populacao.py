@@ -12,6 +12,7 @@ from datetime import date
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+FONTE = "ibge-populacao"
 
 
 def ler_publicacoes(raiz=RAIZ):
@@ -20,21 +21,33 @@ def ler_publicacoes(raiz=RAIZ):
         return {int(l["ano_referencia"]): date.fromisoformat(l["publicado_em"]) for l in csv.DictReader(f)}
 
 
+def _manifesto(raiz, dados):
+    """Manifesto da coleta completa mais recente."""
+    dados = Path(dados) if dados else raiz / "dados"
+    completas = sorted((dados / "brutos" / FONTE).glob("*/manifesto.json"))
+    if not completas:
+        raise FileNotFoundError("nenhuma população completa; rode python baixar.py populacao")
+    return completas[-1]
+
+
+def fonte(raiz=RAIZ, dados=None) -> dict:
+    """{fonte/pasta: sha256 do manifesto} da coleta que carregar usa, no formato de Arquivo.fontes."""
+    manifesto = _manifesto(raiz, dados)
+    return {f"{FONTE}/{manifesto.parent.name}": hashlib.sha256(manifesto.read_bytes()).hexdigest()}
+
+
 def carregar(raiz=RAIZ, dados=None):
     """Linhas com geocodigo, pop, pop_ano_ref e pop_publicada_em, da coleta completa mais recente.
 
     dados é a pasta dados/ de onde ler a coleta; sem ela, a da raiz. As publicações e os municípios são
     sempre os da raiz.
     """
-    dados = Path(dados) if dados else raiz / "dados"
-    completas = sorted((dados / "brutos/ibge-populacao").glob("*/manifesto.json"))
-    if not completas:
-        raise FileNotFoundError("nenhuma população completa; rode python baixar.py populacao")
+    manifesto = _manifesto(raiz, dados)
     publicacoes, linhas = ler_publicacoes(raiz), []
     with open(raiz / "municipios_rj.csv", encoding="utf-8", newline="") as f:
         municipios = {int(l["geocodigo"]) for l in csv.DictReader(f)}
-    for item in json.loads(completas[-1].read_text(encoding="utf-8")):
-        corpo = (completas[-1].parent / item["arquivo"]).read_bytes()
+    for item in json.loads(manifesto.read_text(encoding="utf-8")):
+        corpo = (manifesto.parent / item["arquivo"]).read_bytes()
         if hashlib.sha256(corpo).hexdigest() != item["sha256"]:
             raise ValueError(f"{item['arquivo']}: conteúdo diferente do manifesto")
         for serie in json.loads(corpo)[0]["resultados"][0]["series"]:
