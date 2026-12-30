@@ -25,9 +25,21 @@ def carregar(raiz=RAIZ):
         return tomllib.load(f)
 
 
+# chaves de modelos.toml que descrevem o código em vez de parametrizá-lo: só este valor está implementado
+IMPLEMENTADO = {("versao",): 1, ("tratamento", "curva"): "central", ("disputa", "metrica"): "wis_log calibrado"}
+
+
 def carregar_modelos(raiz=RAIZ):
     with open(raiz / "modelos.toml", "rb") as f:
-        return tomllib.load(f)
+        regras = tomllib.load(f)
+    for chave, implementado in IMPLEMENTADO.items():
+        valor = regras
+        for parte in chave:
+            valor = valor.get(parte) if isinstance(valor, dict) else None
+        if valor != implementado:
+            raise RuntimeError(f"modelos.toml: {'.'.join(chave)} = {valor!r} não está implementado; o código só "
+                               f"faz {implementado!r}")
+    return regras
 
 
 def _git(raiz, *args):

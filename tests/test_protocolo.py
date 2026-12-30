@@ -116,7 +116,8 @@ def repositorio_modelos(raiz, fim_de_linha=b"\n", com_regras=True):
     (raiz / "previsao/prever.py").write_bytes(b"P = 1\n")
     (raiz / "uv.lock").write_bytes(b"version = 1\n")
     if com_regras:
-        linhas = [b"versao = 1", b"[bibliotecas]", *(f'{n} = "{v}"'.encode() for n, v in VERSOES.items()), b""]
+        linhas = [b"versao = 1", b"[bibliotecas]", *(f'{n} = "{v}"'.encode() for n, v in VERSOES.items()),
+                  b"[tratamento]", b'curva = "central"', b"[disputa]", b'metrica = "wis_log calibrado"', b""]
         (raiz / "modelos.toml").write_bytes(fim_de_linha.join(linhas))
     commitar(raiz, "modelos")
     return raiz
@@ -132,6 +133,20 @@ def test_regras_dos_modelos():
     assert regras["bibliotecas"] == VERSOES
     assert regras["veredito"]["por"] == "modelo"
     assert set(regras["sementes"]["escolhido"]) == set(protocolo.carregar()["atraso"]["sementes"])
+
+
+@pytest.mark.parametrize(("antes", "depois", "chave"), [
+    ("\nversao = 1", "\nversao = 2", "versao"),
+    ('curva = "central"', 'curva = "lenta"', "tratamento.curva"),
+    ('metrica = "wis_log calibrado"', 'metrica = "wis"', "disputa.metrica"),
+    ('metrica = "wis_log calibrado"', "", "disputa.metrica"),
+])
+def test_valor_que_o_codigo_nao_implementa_e_recusado(tmp_path, antes, depois, chave):
+    texto = (protocolo.RAIZ / "modelos.toml").read_text(encoding="utf-8")
+    assert texto.count(antes) == 1
+    (tmp_path / "modelos.toml").write_text(texto.replace(antes, depois), encoding="utf-8")
+    with pytest.raises(RuntimeError, match=chave.replace(".", r"\.")):
+        protocolo.carregar_modelos(tmp_path)
 
 
 @pytest.mark.parametrize("caminho", ["modelos.toml", "uv.lock"])
