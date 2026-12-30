@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Fase 3: plano 03-05 concluído (modelos.toml sem commit); fase 2 aguarda as terças de janeiro"
-last_updated: "2026-12-30T19:58:13.426Z"
+stopped_at: "Fase 3: lote rodando no notebook desde 2026-12-30 18:40; o plano 03-07 espera a escolha de 2026-27"
+last_updated: "2026-12-30T21:50:00.000Z"
 last_activity: 2026-12-30
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 21
-  completed_plans: 17
+  completed_plans: 18
   percent: 25
 ---
 
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
-Plan: 6 of 9
+Plan: 7 of 9
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2026-12-30 -- Plano 03-05 concluído; próximo: 03-06
+Last activity: 2026-12-30 -- Plano 03-06 concluído, regras congeladas em 1785d04; próximo: 03-07, quando a disputa terminar
 
-Progress: [████████░░] 81%
+Progress: [████████░░] 86%
 
 ## Performance Metrics
 
@@ -112,5 +112,5 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-30T19:58:13.409Z
-Stopped at: Fase 3: plano 03-05 concluído (modelos.toml sem commit); fase 2 aguarda as terças de janeiro
-Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-06-PLAN.md
+Stopped at: Fase 3: lote rodando no notebook; 03-07 espera a escolha de 2026-27
+Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-07-PLAN.md
