@@ -160,9 +160,16 @@ def _gravar(a, t, pasta, registro, agora):
     registro = json.dumps({"proveniencia": registro, "fontes": fontes, "sha256": hashlib.sha256(conteudo).hexdigest(),
                            "gravado_em": agora.astimezone().isoformat(timespec="seconds")},
                           ensure_ascii=False, indent=1).encode("utf-8")
+    if not publicar(pasta, destino, conteudo, registro):
+        return None
+    return len(previsoes)
+
+
+def publicar(pasta, destino, conteudo: bytes, registro: bytes) -> bool:
+    """Publica destino (o CSV) e o .json dele, uma vez. False se o CSV já existia."""
     with _travada(pasta):
         if destino.exists():  # nem o CSV nem o .json dele são tocados
-            return None
+            return False
         temporarios = []
         try:
             temporarios.append(_temporario(pasta, conteudo))
@@ -173,12 +180,12 @@ def _gravar(a, t, pasta, registro, agora):
             try:
                 os.link(temporarios[0], destino)  # falha se o destino existir, ao contrário de renomear
             except FileExistsError:
-                return None
+                return False
             _sincronizar_pasta(pasta)
         finally:
             for temporario in temporarios:
                 Path(temporario).unlink(missing_ok=True)
-    return len(previsoes)
+    return True
 
 
 def _temporario(pasta: Path, conteudo: bytes) -> str:
