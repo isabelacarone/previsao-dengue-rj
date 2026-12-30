@@ -1,0 +1,349 @@
+"""Rodadas e disputa dos modelos.
+
+Uso: python -m previsao.experimento lote|piloto [--dados DIR] [--processos N] [--doenca NOME]
+
+lote roda, nesta ordem: as unidades da disputa; a disputa de cada temporada, que só usa o que se sabia na
+primeira data de previsão dela; as unidades do teste; e o relatório. A escolha fica em
+dados/derivados/modelos/selecao.json. Unidade pronta não é refeita, então relançar o mesmo comando retoma a
+rodada. O andamento mostra unidade e tempo, e nunca erro nem valor previsto.
+
+piloto mede o tempo de uma unidade de cada modelo, em memória, e projeta o tempo do lote. Não pontua, não
+grava e não exige commit.
+
+Códigos de saída: 0 feito; 5 há código ou regra sem commit, ou que mudou durante a rodada; 6 não há modelo
+treinado para a doença.
+"""
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timedelta
+from math import ceil
+from pathlib import Path
+from statistics import fmean
+
+from previsao import metricas, protocolo, unidades
+from previsao.arquivo import Arquivo, sabado_ref
+from previsao.referencias import IDADE, SEIS, Referencias
+from previsao.unidades import Unidade, datas
+
+RAIZ = Path(__file__).resolve().parent.parent
+FEITO, SEM_COMMIT, SEM_MODELO = 0, 5, 6
+MODELOS = ("lightgbm", "autoarima")
+TROCA = {"nao": "central", "central": "nao"}
+
+
+class Recusa(RuntimeError):
+    """O lote não pode rodar com o que está na pasta."""
+
+
+# --- o que roda
+
+
+def temporada_antes(temporada: str, n: int = 1) -> str:
+    ano = int(temporada[:4]) - n
+    return f"{ano}-{(ano + 1) % 100:02d}"
+
+
+def temporadas_disputadas(regras, modelos) -> list[str]:
+    """As temporadas que têm escolha própria: as de teste e a da previsão real."""
+    return [*regras["temporadas"]["teste"], modelos["previsao_real"]["temporada"]]
+
+
+def temporadas_de_disputa(modelos, disputadas) -> list[str]:
+    """As temporadas em que os candidatos rodam: as anteriores a cada disputada."""
+    n = modelos["disputa"]["temporadas_anteriores"]
+    return sorted({temporada_antes(s, k) for s in disputadas for k in range(1, n + 1)})
+
+
+def candidatos(modelos) -> list[dict]:
+    """As configurações que disputam: tamanho ou Fourier, com e sem clima, com e sem tratamento."""
+    opcoes = {"lightgbm": modelos["lightgbm"]["tamanhos"], "autoarima": modelos["arima"]["fourier"]}
+    return [{"modelo": m, "tamanho_ou_k": k, "clima": clima, "tratamento": tratamento}
+            for m in MODELOS for k in opcoes[m] for clima in (False, True) for tratamento in TROCA]
+
+
+def unidades_de_disputa(modelos, disputadas) -> list[Unidade]:
+    return [Unidade(**c, cenario=modelos["disputa"]["cenario"], semente=semente, temporada=temporada)
+            for c in candidatos(modelos)
+            for temporada in temporadas_de_disputa(modelos, disputadas)
+            for semente in modelos["sementes"]["disputa"]]
+
+
+def unidades_de_teste(regras, modelos, escolhas) -> list[Unidade]:
+    """escolhas é {S: {"melhor": {modelo: configuração}, "escolhido": configuração}} das temporadas de teste.
+
+    Para cada S, a melhor configuração de cada modelo roda em S-1 (o aquecimento da calibração) e em S.
+    """
+    sementes, cenarios = modelos["sementes"], regras["atraso"]["cenarios"]
+    principal_ = regras["atraso"]["principal"]
+    saida = []
+    for temporada, escolha in escolhas.items():
+        for m in MODELOS:
+            c = escolha["melhor"][m]
+            proprias = sementes["escolhido" if escolha["escolhido"]["modelo"] == m else "comparacoes"]
+            sem_tratamento_trocado = c | {"tratamento": TROCA[c["tratamento"]]}
+            blocos = [(c, cenarios, proprias),
+                      (sem_tratamento_trocado, cenarios, sementes["comparacoes"]),
+                      (c | {"clima": not c["clima"]}, [principal_], sementes["comparacoes"]),
+                      # o limite otimista (D-05) não disputa; no central ele é o próprio tratamento
+                      (c | {"tratamento": "otimista"}, [x for x in cenarios if x != principal_],
+                       sementes["comparacoes"]),
+                      (c, ["revisado"], sementes["revisado"])]
+            saida += [Unidade(**config, cenario=cenario, semente=semente, temporada=t)
+                      for t in (temporada_antes(temporada), temporada)
+                      for config, onde, quais in blocos for cenario in onde for semente in quais]
+    return list(dict.fromkeys(saida))
+
+
+# --- disputa
+
+
+def _verdade(referencias, geo, sabado_alvo, corte):
+    """O alvo como se via na idade 10, só até o corte. O total final não entra na disputa."""
+    if sabado_alvo > corte:
+        return None
+    return referencias.observado(geo, sabado_alvo - SEIS)
+
+
+def _melhor(notas, modelos):
+    """A configuração de menor nota. Empate vai para a mais simples, na ordem de [disputa] desempate."""
+    opcoes = {"lightgbm": sorted(modelos["lightgbm"]["tamanhos"],
+                                 key=lambda n: modelos["lightgbm"]["tamanhos"][n]["num_leaves"]),
+              "autoarima": sorted(modelos["arima"]["fourier"])}
+    criterios = {"sem_clima": lambda c: c["clima"], "sem_tratamento": lambda c: c["tratamento"] != "nao",
+                 "menor": lambda c: opcoes[c["modelo"]].index(c["tamanho_ou_k"]),
+                 "autoarima": lambda c: c["modelo"] != "autoarima"}
+    menor = min(nota for _, nota in notas)
+    empatados = [c for c, nota in notas if nota - menor < modelos["disputa"]["empate"]]
+    return min(empatados, key=lambda c: [criterios[n](c) for n in modelos["disputa"]["desempate"]])
+
+
+def disputar(dados, raiz, modelos, disputadas) -> dict:
+    """{S: {t_S, temporadas_usadas, corte_da_verdade, candidatos, melhor, escolhido}}, das unidades prontas.
+
+    A nota de um candidato é o WIS em log calibrado, média por temporada (municípios, horizontes e sementes) e
+    depois média simples das temporadas anteriores a S, com o que se sabia na primeira data de S.
+    """
+    a = Arquivo(dados, raiz=raiz)
+    horizontes = a.protocolo["horizonte"]["horizontes"]
+    cenario, sementes = modelos["disputa"]["cenario"], modelos["sementes"]["disputa"]
+    disponiveis = temporadas_de_disputa(modelos, disputadas)
+    referencias = {s: Referencias(a.com(cenario, s)) for s in sementes}
+    calibradas = {}
+
+    def linhas_de(u):
+        if u not in calibradas:
+            antes = temporada_antes(u.temporada)
+            anterior = Unidade(u.modelo, u.tamanho_ou_k, u.clima, u.tratamento, u.cenario, u.semente, antes)
+            linhas, _ = unidades.calibrar_unidade(u, anterior if antes in disponiveis else None, a, dados, modelos)
+            calibradas[u] = [((l["geocodigo"], l["sabado_alvo"], l["h"]), l["quantis"]) for l in linhas]
+        return calibradas[u]
+
+    saida = {}
+    for temporada in disputadas:
+        t_S = min(datas([temporada], horizontes))
+        corte = sabado_ref(t_S) - IDADE
+        usadas = [temporada_antes(temporada, k)
+                  for k in range(modelos["disputa"]["temporadas_anteriores"], 0, -1)]
+        verdades, casos, notas = {}, {}, []
+        for config in candidatos(modelos):
+            medias = []
+            for usada in usadas:
+                pontos, chaves = [], set()
+                for semente in sementes:
+                    u = Unidade(**config, cenario=cenario, semente=semente, temporada=usada)
+                    for (geo, sabado, h), q in linhas_de(u):
+                        if (semente, geo, sabado) not in verdades:
+                            verdades[semente, geo, sabado] = _verdade(referencias[semente], geo, sabado, corte)
+                        if (y := verdades[semente, geo, sabado]) is not None:
+                            pontos.append(metricas.wis_log(q, y))
+                            chaves.add((semente, geo, sabado, h))
+                if not pontos:
+                    raise Recusa(f"disputa de {temporada}: nenhum caso em {usada}")
+                if casos.setdefault(usada, chaves) != chaves:
+                    raise Recusa(f"disputa de {temporada}: os candidatos não têm os mesmos casos em {usada}")
+                medias.append(fmean(pontos))
+            notas.append((config, fmean(medias)))
+        melhor = {m: _melhor([n for n in notas if n[0]["modelo"] == m], modelos) for m in MODELOS}
+        escolhido = _melhor([n for n in notas if n[0] == melhor[n[0]["modelo"]]], modelos)
+        saida[temporada] = {"t_S": str(t_S), "temporadas_usadas": usadas, "corte_da_verdade": str(corte),
+                            "candidatos": [c | {"nota": nota} for c, nota in notas],
+                            "melhor": melhor, "escolhido": escolhido}
+    return saida
+
+
+# --- lote
+
+
+def pasta_saidas(dados) -> Path:
+    return Path(dados) / "derivados/modelos"
+
+
+def _ler_json(caminho):
+    try:
+        return json.loads(caminho.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def _selecao_pronta(dados, registro, disputadas):
+    """A selecao.json gravada, se ela vale para o código, as regras e as temporadas de agora."""
+    feita = _ler_json(pasta_saidas(dados) / "selecao.json")
+    if (feita and all(feita[c] == registro[c] for c in ("sha256_vigiados", "sha256_modelos"))
+            and set(disputadas) <= set(feita["temporadas"])):
+        return feita
+    return None
+
+
+def _proveniencia(conferir):
+    try:
+        return conferir()
+    except RuntimeError as e:
+        raise Recusa(str(e)) from None
+
+
+def lote(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, temporadas=None, proveniencia=None,
+         relatar=None, executar=None):
+    """Roda o lote e devolve o código de saída.
+
+    temporadas são as disputadas. proveniencia, relatar e executar são trocáveis no teste.
+    """
+    modelos = protocolo.carregar_modelos(raiz)
+    if (codigo := _sem_modelo(doenca, modelos)) is not None:
+        return codigo
+    try:
+        _lote(Path(dados), processos or _processos(), raiz, modelos, temporadas,
+              proveniencia or (lambda: protocolo.proveniencia_modelos(raiz)), relatar,
+              executar or unidades.executar)
+    except (Recusa, unidades.Mudou) as e:
+        print(e)
+        return SEM_COMMIT
+    return FEITO
+
+
+def _sem_modelo(doenca, modelos):
+    """Código 6 antes de abrir qualquer dado (D-15), ou None."""
+    if doenca in modelos["doencas"]["treinadas"]:
+        return None
+    print(f"não há modelo treinado para {doenca}")
+    return SEM_MODELO
+
+
+def _processos():
+    # deixa 2 núcleos livres e não passa de 6, para não pesar no computador
+    return max(1, min(6, (os.cpu_count() or 1) - 2))
+
+
+def _lote(dados, processos, raiz, modelos, temporadas, conferir, relatar, executar):
+    registro = _proveniencia(conferir)
+    regras = protocolo.carregar(raiz)
+    disputadas = temporadas or temporadas_disputadas(regras, modelos)
+
+    def rodar(lista):
+        executar(lista, dados, raiz, registro, processos)
+
+    def sem_mudanca():
+        if _proveniencia(conferir)["sha256_vigiados"] != registro["sha256_vigiados"]:
+            raise Recusa("o código ou as regras mudaram durante a rodada")
+
+    # a disputa das quatro temporadas primeiro: o modelo de 2026-27 existe antes das unidades do teste (D-11)
+    rodar(unidades_de_disputa(modelos, disputadas))
+    selecao = _selecao_pronta(dados, registro, disputadas)
+    if selecao is None:
+        escolhas = disputar(dados, raiz, modelos, disputadas)
+        sem_mudanca()
+        selecao = {"sha256_modelos": registro["sha256_modelos"], "sha256_vigiados": registro["sha256_vigiados"],
+                   "commit": registro["commit_codigo"], "temporadas": escolhas}
+        unidades.gravar_json(pasta_saidas(dados) / "selecao.json", selecao)
+    de_teste = [s for s in disputadas if s != modelos["previsao_real"]["temporada"]]
+    rodar(unidades_de_teste(regras, modelos, {s: selecao["temporadas"][s] for s in de_teste}))
+    if relatar is None:
+        from previsao import relatorio_modelos
+
+        relatar = relatorio_modelos.relatar
+    relatar(dados=dados, raiz=raiz, proveniencia=registro)
+    sem_mudanca()
+
+
+# --- piloto
+
+
+def _horas(segundos):
+    return f"{segundos / 3600:.1f}".replace(".", ",") + " h"
+
+
+def piloto(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, temporadas=None, agora=None):
+    """Mede uma unidade de cada modelo e projeta o tempo do lote. Não pontua nem grava.
+
+    temporadas são as disputadas; agora é trocável no teste.
+    """
+    modelos = protocolo.carregar_modelos(raiz)
+    if (codigo := _sem_modelo(doenca, modelos)) is not None:
+        return codigo
+    processos = processos or _processos()
+    regras = protocolo.carregar(raiz)
+    disputadas = temporadas or temporadas_disputadas(regras, modelos)
+    temporada = temporadas_de_disputa(modelos, disputadas)[0]
+    tamanhos = modelos["lightgbm"]["tamanhos"]
+    tamanhos = sorted(tamanhos, key=lambda n: tamanhos[n]["num_leaves"])
+    ks = sorted(modelos["arima"]["fourier"])
+
+    # quanto cada processo leva, em média, por unidade entregue; o AutoARIMA não muda com o reajuste
+    por_unidade, fracao = {}, 0.0
+    for modelo, k in (("lightgbm", tamanhos[-1]), ("autoarima", ks[-1])):
+        u = Unidade(modelo, k, True, "central", modelos["disputa"]["cenario"], 0, temporada)
+        relogio, parte = unidades.cronometrar(u, dados, raiz, processos)
+        por_unidade[modelo] = relogio / processos
+        if modelo == "lightgbm":
+            fracao = parte
+        print(f"{modelo}: {processos} unidades em paralelo levaram {relogio:.0f} s", flush=True)
+
+    n_datas = len(datas([temporada], regras["horizonte"]["horizontes"]))
+    atual = modelos["reajuste"]["semanas"]
+
+    def segundos(modelo, lista, semanas):
+        fator = 1
+        if modelo == "lightgbm":  # só a parte do ajuste acompanha o número de reajustes
+            fator = 1 - fracao + fracao * ceil(n_datas / semanas) / ceil(n_datas / atual)
+        return sum(u.modelo == modelo for u in lista) * por_unidade[modelo] * fator / processos
+
+    disputa = unidades_de_disputa(modelos, disputadas)
+    de_teste = [s for s in disputadas if s != modelos["previsao_real"]["temporada"]]
+    casos = [("mesma configuração nas três temporadas", False), ("configuração diferente em cada uma", True)]
+    for semanas in (8, 13):
+        for rotulo, alternar in casos:
+            for escolhido in MODELOS:
+                escolhas = {}
+                for i, s in enumerate(de_teste):
+                    # no pior caso, temporadas vizinhas não compartilham unidade
+                    fora = alternar and i % 2
+                    melhor = {m: {"modelo": m, "tamanho_ou_k": k[0 if fora else -1], "clima": True,
+                                  "tratamento": "central"} for m, k in zip(MODELOS, (tamanhos, ks))}
+                    escolhas[s] = {"melhor": melhor, "escolhido": melhor[escolhido]}
+                lista = list(dict.fromkeys(disputa + unidades_de_teste(regras, modelos, escolhas)))
+                lgbm, arima = (segundos(m, lista, semanas) for m in MODELOS)
+                print(f"reajuste a cada {semanas} semanas, {rotulo}, escolhido {escolhido}: {len(lista)} unidades; "
+                      f"LightGBM {_horas(lgbm)}, AutoARIMA {_horas(arima)}, soma {_horas(lgbm + arima)}")
+    for semanas in (8, 13):
+        ate_a_escolha = sum(segundos(m, disputa, semanas) for m in MODELOS)
+        quando = (agora or datetime.now()) + timedelta(seconds=ate_a_escolha)
+        print(f"selecao.json, com reajuste a cada {semanas} semanas: {_horas(ate_a_escolha)}, "
+              f"por volta de {quando:%Y-%m-%d %H:%M}")
+    return FEITO
+
+
+def principal(argv=None):
+    p = argparse.ArgumentParser(prog="python -m previsao.experimento", description="Rodadas e disputa dos modelos.")
+    p.add_argument("modo", choices=["lote", "piloto"])
+    p.add_argument("--dados", default=RAIZ / "dados", help="pasta dados")
+    p.add_argument("--processos", type=int, help="unidades em paralelo")
+    p.add_argument("--doenca", default="dengue")
+    args = p.parse_args(argv)
+    modo = {"lote": lote, "piloto": piloto}[args.modo]
+    return modo(dados=args.dados, processos=args.processos, doenca=args.doenca)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(principal())
