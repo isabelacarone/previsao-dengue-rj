@@ -6,14 +6,19 @@ que roda é o do projeto, e os arquivos vigiados são os da raiz sintética.
 import ast
 import io
 import json
+import os
 import re
 import shutil
+import signal
+import subprocess
 import sys
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
-from sintetico import GEOS, RIO, montar
+from sintetico import GEOS, RIO, SEMANAS, montar
 from test_protocolo import commitar, git
+from test_referencias import gravar
 
 pytest.importorskip("lightgbm")
 
@@ -40,6 +45,7 @@ def preparar(pasta, **opcoes):
     """(dados, raiz): a raiz é um repositório com tudo commitado."""
     dados, raiz = montar(pasta, **opcoes)
     reduzir(raiz)
+    shutil.copy(protocolo.RAIZ / "correcoes.toml", raiz)
     (raiz / "previsao").mkdir()
     for nome in ("unidades", "prever"):
         (raiz / f"previsao/{nome}.py").write_bytes(b"X = 1\n")
@@ -209,6 +215,19 @@ def test_calcular_ate_uma_data_nao_grava(pronta):
     assert {l["sabado_ref"] for l in saida["linhas"]} == {t - unidades.TERCA for t in agenda[:10]}
     assert saida["ajustes"] == 2  # reajuste nas datas 0 e 8
     assert not (dados / "previsoes").exists()
+
+
+def test_calcular_le_a_pasta_de_copias_pedida(pronta, tmp_path):
+    dados, raiz = pronta
+    ate = list(unidades.datas([TEMPORADA], [1, 2, 3, 4]))[3]
+    zeros = {geo: {d: 0 for d in SEMANAS if d < ate} for geo in GEOS}
+    gravar(tmp_path / "copias/2024-09-01_120000", zeros)
+
+    def quantis(**opcoes):
+        unidades.esquecer()
+        return [l["quantis"] for l in unidades.calcular(lgbm(), dados, raiz, ate, **opcoes)["linhas"]]
+
+    assert quantis(copias=tmp_path / "copias") != quantis()
 
 
 def test_tratamento_normalizado():
@@ -384,8 +403,11 @@ def test_unidades_de_teste_e_sementes():
 
 
 def falso_relatar(chamadas):
+    """Grava arquivos com os nomes das saídas, sem conta nenhuma."""
     def relatar(dados, raiz, proveniencia):
         chamadas.append(proveniencia["sha256_vigiados"])
+        for nome in experimento.SAIDAS:
+            (dados / "derivados/modelos" / nome).write_bytes(f"{nome} {chamadas[-1]}".encode())
 
     return relatar
 
@@ -482,7 +504,7 @@ def test_piloto_nao_grava_nada(pronta, tmp_path, capsys):
     dados, raiz = copiar(pronta, tmp_path)
     (raiz / "modelos.toml").write_bytes((raiz / "modelos.toml").read_bytes() + b"# sem commit\n")
     antes = sorted(dados.rglob("*"))
-    assert experimento.piloto(dados, 1, raiz=raiz, temporadas=[DISPUTADA, "2026-27"],
+    assert experimento.piloto(dados, 2, raiz=raiz, temporadas=[DISPUTADA, "2026-27"],
                               agora=datetime(2027, 1, 1, 10)) == 0
     assert sorted(dados.rglob("*")) == antes
     saida = capsys.readouterr().out
@@ -490,3 +512,243 @@ def test_piloto_nao_grava_nada(pronta, tmp_path, capsys):
     for trecho in ("LightGBM", "AutoARIMA", "soma", "mesma configuração", "diferente em cada uma",
                    "a cada 8 semanas", "a cada 13 semanas", "selecao.json", "2027-01-01"):
         assert trecho in saida
+
+
+# --- trava de congelamento e de correção
+
+
+class Queda(Exception):
+    pass
+
+
+def cair(*args, **opcoes):
+    raise Queda
+
+
+def nao_pode(*args, **opcoes):
+    pytest.fail("não podia chegar aqui")
+
+
+def lancar(dados, raiz, **opcoes):
+    opcoes = {"executar": nao_pode, "relatar": nao_pode} | opcoes
+    return experimento.lote(dados, 1, raiz=raiz, temporadas=[DISPUTADA], **opcoes)
+
+
+def mudar(raiz, arquivo="modelos.toml", commit=True):
+    """Acrescenta um comentário; com commit, devolve o hash."""
+    with open(raiz / arquivo, "ab") as f:
+        f.write(b"# mudou\n")
+    if commit:
+        commitar(raiz, f"muda {arquivo}")
+        return git(raiz, "rev-parse", "HEAD")
+
+
+def registrar(raiz, commit, commitando=True):
+    with open(raiz / "correcoes.toml", "ab") as f:
+        f.write(f'\n[[correcao]]\ncommit = "{commit}"\ndata = 2027-01-02\ndefeito = "teste"\n'
+                f'arquivos = ["previsao/unidades.py"]\n'.encode())
+    if commitando:
+        commitar(raiz, "registra a correção")
+
+
+def foto(pasta):
+    return {str(c.relative_to(pasta)): c.read_bytes() for c in pasta.rglob("*") if c.is_file()
+            and c.name != "lote.lock"}
+
+
+@pytest.fixture
+def armada(feito, tmp_path):
+    """Cópia própria de um lote que terminou."""
+    return copiar(feito[:2], tmp_path)
+
+
+@pytest.mark.parametrize("estado", ["nunca_commitado", "modificado"])
+def test_sem_modelos_commitado_nao_comeca(pronta, tmp_path, capsys, estado):
+    dados, raiz = copiar(pronta, tmp_path)
+    if estado == "modificado":
+        mudar(raiz, commit=False)
+    else:
+        git(raiz, "checkout", "-q", "--orphan", "outro")
+        git(raiz, "rm", "-q", "--cached", "modelos.toml")
+        git(raiz, "commit", "-q", "-m", "sem as regras")
+    assert lancar(dados, raiz) == 5
+    assert "modelos.toml" in capsys.readouterr().out
+    assert not (dados / "previsoes").exists()
+
+
+def test_queda_depois_da_disputa_e_regra_mudada(limpa, tmp_path, capsys):
+    dados, raiz = copiar(limpa[:2], tmp_path)
+    pasta, chamadas = dados / "derivados/modelos", []
+
+    def executar(lista, *resto):
+        chamadas.append(lista)
+        if len(chamadas) == 1:
+            assert not (pasta / "primeiro-resultado.json").exists()
+            return unidades.executar(lista, *resto)
+        cair()
+
+    with pytest.raises(Queda):
+        lancar(dados, raiz, executar=executar, relatar=cair)
+    primeiro = (pasta / "primeiro-resultado.json").read_bytes()
+    assert json.loads(primeiro)["commit"] == git(raiz, "rev-parse", "HEAD")
+
+    mudar(raiz)
+    capsys.readouterr()
+    assert lancar(dados, raiz) == 5
+    assert "modelos.toml mudou" in capsys.readouterr().out
+    assert (pasta / "primeiro-resultado.json").read_bytes() == primeiro
+
+
+def test_trava_arma_antes_da_primeira_nota(limpa, tmp_path, monkeypatch):
+    dados, raiz = copiar(limpa[:2], tmp_path)
+    pasta = dados / "derivados/modelos"
+
+    def disputar(*args):
+        assert (pasta / "primeiro-resultado.json").exists() and not (pasta / "selecao.json").exists()
+        cair()
+
+    monkeypatch.setattr(experimento, "disputar", disputar)
+    with pytest.raises(Queda):
+        lancar(dados, raiz, executar=lambda *a: None)
+
+
+def test_selecao_sozinha_arma_a_trava(armada, capsys):
+    dados, raiz = armada
+    primeiro = dados / "derivados/modelos/primeiro-resultado.json"
+    antes = json.loads(primeiro.read_text(encoding="utf-8"))
+    primeiro.unlink()
+    mudar(raiz)
+    assert lancar(dados, raiz) == 5 and "modelos.toml mudou" in capsys.readouterr().out
+    depois = json.loads(primeiro.read_text(encoding="utf-8"))
+    assert {c: depois[c] for c in ("commit", "sha256_modelos")} == {c: antes[c] for c in ("commit", "sha256_modelos")}
+
+
+@pytest.mark.parametrize("registro", ["nenhum", "sem_commit", "sujo", "abreviado"])
+def test_codigo_mudado_sem_registro_valido_nao_roda(armada, capsys, registro):
+    dados, raiz = armada
+    antes = foto(dados)
+    commit = mudar(raiz, "previsao/unidades.py")
+    if registro == "sem_commit":
+        registrar(raiz, commit, commitando=False)
+    elif registro == "sujo":
+        registrar(raiz, commit)
+        mudar(raiz, "correcoes.toml", commit=False)
+    elif registro == "abreviado":
+        registrar(raiz, commit[:12])
+    assert lancar(dados, raiz) == 5
+    assert "correcoes.toml" in capsys.readouterr().out and foto(dados) == antes
+
+
+def test_head_fora_do_historico_do_primeiro_resultado(armada, capsys):
+    dados, raiz = armada
+    git(raiz, "checkout", "-q", "--orphan", "outro")
+    git(raiz, "commit", "-q", "-m", "história nova")
+    assert lancar(dados, raiz) == 5 and "não está no histórico" in capsys.readouterr().out
+
+
+def test_correcao_registrada_guarda_as_saidas_antes_de_refazer(armada):
+    dados, raiz = armada
+    pasta, pasta_u = dados / "derivados/modelos", unidades.pasta_unidades(dados)
+    velho = json.loads((pasta / "selecao.json").read_text(encoding="utf-8"))["commit"]
+    antigas = {f"unidades/{c.name}": c.read_bytes() for c in pasta_u.iterdir()}
+    for nome in ("selecao.json", "saidas.json", *experimento.SAIDAS):
+        antigas[nome] = (pasta / nome).read_bytes()
+    primeiro = (pasta / "primeiro-resultado.json").read_bytes()
+    registrar(raiz, mudar(raiz, "previsao/unidades.py"))
+
+    def executar(lista, *resto):
+        assert foto(pasta / f"anterior-{velho}") == {str(Path(n)): v for n, v in antigas.items()}
+        assert not list(pasta_u.iterdir()) and not (pasta / "selecao.json").exists()
+        assert not any((pasta / n).exists() for n in experimento.SAIDAS)
+        assert (pasta / "primeiro-resultado.json").read_bytes() == primeiro
+        cair()
+
+    with pytest.raises(Queda):
+        lancar(dados, raiz, executar=executar)
+
+
+def test_commit_de_documento_nao_muda_a_resposta(armada, capsys):
+    dados, raiz = armada
+    assert experimento.conferir(dados, raiz=raiz, temporadas=[DISPUTADA]) == 0
+    antes = capsys.readouterr().out
+    mudar(raiz, "LEIAME.md")
+    assert experimento.conferir(dados, raiz=raiz, temporadas=[DISPUTADA]) == 0
+    assert capsys.readouterr().out == antes
+    assert lancar(dados, raiz, executar=unidades.executar, relatar=falso_relatar([])) == 0
+    assert capsys.readouterr().out == "" and not list((dados / "derivados/modelos").glob("anterior-*"))
+
+
+@pytest.mark.parametrize("falta", ["unidade", "tabela", "quantis", "outra_tabela", "selecao"])
+def test_conferir_diz_o_que_falta(armada, capsys, falta):
+    dados, raiz = armada
+    pasta = dados / "derivados/modelos"
+    if falta == "unidade":
+        next(unidades.pasta_unidades(dados).glob("*.json")).unlink()
+    elif falta == "outra_tabela":
+        (pasta / "modelos.md").write_bytes(b"outro conteudo")
+    else:
+        (pasta / {"tabela": "modelos.csv", "quantis": "quantis-modelos.csv.gz", "selecao": "selecao.json"}[falta]
+         ).unlink()
+    assert experimento.conferir(dados, raiz=raiz, temporadas=[DISPUTADA]) == 1
+    saida = capsys.readouterr().out
+    esperado = {"unidade": "faltam 1 de", "tabela": "modelos.csv", "quantis": "quantis-modelos.csv.gz",
+                "outra_tabela": "modelos.md", "selecao": "falta selecao.json"}[falta]
+    assert esperado in saida and "wis" not in saida.lower()
+
+
+def test_conferir_a_disputa(limpa, tmp_path, capsys):
+    dados, raiz = copiar(limpa[:2], tmp_path)
+    caminho = raiz / "modelos.toml"
+    assert experimento.conferir(dados, disputa=True, raiz=raiz) == 1  # sem selecao.json
+
+    assert lancar_disputada(dados, raiz, "2026-27") == 0
+    capsys.readouterr()
+    assert experimento.conferir(dados, disputa=True, raiz=raiz) == 0
+    assert capsys.readouterr().out == "a escolha de 2026-27 está pronta\n"
+    mudar(raiz, "previsao/unidades.py")
+    assert experimento.conferir(dados, disputa=True, raiz=raiz) == 1
+    caminho.write_bytes(caminho.read_bytes() + b"# sem commit\n")
+    assert experimento.conferir(dados, disputa=True, raiz=raiz) == 5
+
+
+def lancar_disputada(dados, raiz, temporada):
+    """Um lote cuja única disputada é essa: não há unidade de teste para a da previsão real."""
+    modelos = protocolo.carregar_modelos(raiz)
+    melhor = {m: {"modelo": m, "tamanho_ou_k": k, "clima": False, "tratamento": "nao"}
+              for m, k in (("lightgbm", "pequeno"), ("autoarima", 0))}
+    with pytest.MonkeyPatch.context() as m:
+        assert temporada == modelos["previsao_real"]["temporada"]
+        m.setattr(experimento, "disputar",
+                  lambda *a: {temporada: {"melhor": melhor, "escolhido": melhor["lightgbm"]}})
+        return experimento.lote(dados, 1, raiz=raiz, temporadas=[temporada], executar=lambda *a: None,
+                                relatar=falso_relatar([]))
+
+
+SEGURAR = """
+import os, sys, time
+from previsao import experimento
+
+with experimento._um_por_vez(sys.argv[1]):
+    print(os.getpid(), flush=True)
+    time.sleep(120)
+"""
+
+
+def test_segundo_lote_sai_sem_mexer_em_nada(armada, capsys):
+    dados, raiz = armada
+    registrar(raiz, mudar(raiz, "previsao/unidades.py"))  # sozinho, este lote moveria as saídas
+    antes = foto(dados)
+    primeiro = subprocess.Popen([sys.executable, "-c", SEGURAR, str(dados)], cwd=protocolo.RAIZ,
+                                stdout=subprocess.PIPE, text=True)
+    try:
+        # no Windows, o python do ambiente é um lançador: quem segura a trava é o processo que se anuncia
+        dono = int(primeiro.stdout.readline())
+        assert lancar(dados, raiz) == 7
+        assert capsys.readouterr().out == "o lote já está rodando\n" and foto(dados) == antes
+    finally:
+        os.kill(dono, signal.SIGTERM)
+        primeiro.wait(timeout=60)
+    # a trava caiu com o processo
+    with pytest.raises(Queda):
+        lancar(dados, raiz, executar=cair)
+    assert list((dados / "derivados/modelos").glob("anterior-*"))

@@ -1,23 +1,38 @@
 """Rodadas e disputa dos modelos.
 
-Uso: python -m previsao.experimento lote|piloto [--dados DIR] [--processos N] [--doenca NOME]
+Uso: python -m previsao.experimento lote|piloto|conferir [--disputa] [--dados DIR] [--processos N]
+[--doenca NOME]
 
 lote roda, nesta ordem: as unidades da disputa; a disputa de cada temporada, que só usa o que se sabia na
 primeira data de previsão dela; as unidades do teste; e o relatório. A escolha fica em
 dados/derivados/modelos/selecao.json. Unidade pronta não é refeita, então relançar o mesmo comando retoma a
 rodada. O andamento mostra unidade e tempo, e nunca erro nem valor previsto.
 
+Só um lote roda por vez (dados/derivados/modelos/lote.lock, que o sistema solta quando o processo cai).
+
+A trava de D-08 arma antes da primeira nota (primeiro-resultado.json). Armada, mudança em modelos.toml não
+roda, e commit em arquivo vigiado só roda registrado em correcoes.toml; aí as saídas antigas vão para
+anterior-<commit>/ antes de qualquer cálculo novo.
+
 piloto mede o tempo de uma unidade de cada modelo, em memória, e projeta o tempo do lote. Não pontua, não
 grava e não exige commit.
 
-Códigos de saída: 0 feito; 5 há código ou regra sem commit, ou que mudou durante a rodada; 6 não há modelo
-treinado para a doença.
+conferir diz se todas as unidades e saídas existem e são do código de agora. Com --disputa, só se a escolha da
+temporada da previsão real está pronta. Não mostra nota nem vencedor.
+
+Códigos de saída: 0 feito, ou tudo no lugar; 1 (conferir) falta alguma coisa; 5 há código ou regra sem commit,
+que mudou durante a rodada ou que a trava não deixa passar; 6 não há modelo treinado para a doença; 7 o lote
+já está rodando.
 """
 import argparse
+import hashlib
 import json
 import os
+import subprocess
 import sys
-from datetime import datetime, timedelta
+import tomllib
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta
 from math import ceil
 from pathlib import Path
 from statistics import fmean
@@ -28,13 +43,20 @@ from previsao.referencias import IDADE, SEIS, Referencias
 from previsao.unidades import Unidade, datas
 
 RAIZ = Path(__file__).resolve().parent.parent
-FEITO, SEM_COMMIT, SEM_MODELO = 0, 5, 6
+FEITO, FALTA, SEM_COMMIT, SEM_MODELO, RODANDO = 0, 1, 5, 6, 7
+# o que o relatório grava em dados/derivados/modelos
+SAIDAS = ("modelos.csv", "modelos.md", "modelos.json", "notas-modelos.csv.gz", "quantis-modelos.csv.gz",
+          "erros-usados.csv")
 MODELOS = ("lightgbm", "autoarima")
 TROCA = {"nao": "central", "central": "nao"}
 
 
 class Recusa(RuntimeError):
     """O lote não pode rodar com o que está na pasta."""
+
+
+class JaRodando(RuntimeError):
+    """Outro processo segura a trava do lote."""
 
 
 # --- o que roda
@@ -196,6 +218,106 @@ def _selecao_pronta(dados, registro, disputadas):
     return None
 
 
+@contextmanager
+def _um_por_vez(dados):
+    """Um lote por vez. A trava é do sistema e cai com o processo; o arquivo que fica não bloqueia ninguém."""
+    pasta = pasta_saidas(dados)
+    pasta.mkdir(parents=True, exist_ok=True)
+    with open(pasta / "lote.lock", "a") as f:
+        try:
+            import fcntl
+        except ImportError:  # Windows
+            import msvcrt
+
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                raise JaRodando from None
+            try:
+                yield
+            finally:
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise JaRodando from None
+            yield
+
+
+def _armar(dados, commit, sha256_modelos, sha256_vigiados):
+    """Grava primeiro-resultado.json, se ainda não existir. Nunca sobrescreve."""
+    caminho = pasta_saidas(dados) / "primeiro-resultado.json"
+    if not caminho.exists():
+        unidades.gravar_json(caminho, {"commit": commit, "sha256_modelos": sha256_modelos,
+                                       "sha256_vigiados": sha256_vigiados, "data": str(date.today())})
+
+
+def _conferir_trava(dados, raiz, registro):
+    """A trava de D-08. Armada, só passa o que não mudou ou está registrado como correção."""
+    primeiro = pasta_saidas(dados) / "primeiro-resultado.json"
+    selecao = pasta_saidas(dados) / "selecao.json"
+    if not primeiro.exists() and not selecao.exists():
+        return
+    fonte = primeiro if primeiro.exists() else selecao
+    feito = _ler_json(fonte)
+    try:
+        commit, sha_modelos, sha_vigiados = (feito[c] for c in ("commit", "sha256_modelos", "sha256_vigiados"))
+    except (KeyError, TypeError):
+        raise Recusa(f"{fonte} ilegível: a trava não pode ser conferida") from None
+    _armar(dados, commit, sha_modelos, sha_vigiados)
+
+    if registro["sha256_modelos"] != sha_modelos:
+        raise Recusa("modelos.toml mudou depois do primeiro resultado, que vale (D-08); mudança de regra é "
+                     "versão nova, ver correcoes.toml")
+    try:
+        protocolo._git(raiz, "merge-base", "--is-ancestor", commit, "HEAD")
+        novos = protocolo._git(raiz, "log", "--format=%H", f"{commit}..HEAD", "--",
+                               *protocolo.VIGIADOS_MODELOS).split()
+    except subprocess.CalledProcessError:
+        raise Recusa(f"o commit do primeiro resultado, {commit}, não está no histórico deste HEAD") from None
+    if (not protocolo._git(raiz, "log", "--format=%H", "--", "correcoes.toml")
+            or protocolo._git(raiz, "status", "--porcelain", "--untracked-files=all", "--", "correcoes.toml")):
+        raise Recusa("correcoes.toml precisa estar commitado e sem mudança local")
+    with open(raiz / "correcoes.toml", "rb") as f:
+        registrados = {c.get("commit") for c in tomllib.load(f).get("correcao", [])}
+    if faltam := [c for c in novos if c not in registrados]:
+        raise Recusa("commit em arquivo vigiado depois do primeiro resultado, sem registro em correcoes.toml "
+                     f"(hash completo): {', '.join(faltam)}")
+    _guardar_anteriores(dados, registro["sha256_vigiados"])
+
+
+def _guardar_anteriores(dados, sha256_vigiados):
+    """Se há saída de outro código, move todas para anterior-<commit delas>/. primeiro-resultado.json fica."""
+    pasta, das_unidades = pasta_saidas(dados), unidades.pasta_unidades(dados)
+    registros = [pasta / "selecao.json", pasta / "saidas.json", *sorted(das_unidades.glob("*.json"))]
+    for caminho in registros:
+        feito = _ler_json(caminho)
+        origem = feito.get("proveniencia", feito) if feito else {}
+        if origem and origem.get("sha256_vigiados") != sha256_vigiados:
+            velho = origem.get("commit") or origem.get("commit_codigo")
+            break
+    else:
+        return
+    # os registros vão por último: se a mudança for interrompida, ainda há o que acusar as saídas velhas
+    mover = [(pasta / n, n) for n in SAIDAS]
+    mover += [(c, f"unidades/{c.name}") for c in sorted(das_unidades.glob("*"), key=lambda c: c.suffix == ".json")]
+    mover += [(pasta / n, n) for n in ("selecao.json", "saidas.json")]
+    mover = [(origem, nome) for origem, nome in mover if origem.is_file()]
+    destino, vez = pasta / f"anterior-{velho}", 1
+    while any((destino / nome).exists() for _, nome in mover):
+        vez += 1
+        destino = pasta / f"anterior-{velho}-{vez}"
+    for origem, nome in mover:
+        (destino / nome).parent.mkdir(parents=True, exist_ok=True)
+        os.replace(origem, destino / nome)
+    print(f"saídas do código anterior movidas para {destino}")
+
+
+def _sha256(caminho):
+    return hashlib.sha256(caminho.read_bytes()).hexdigest()
+
+
 def _proveniencia(conferir):
     try:
         return conferir()
@@ -213,9 +335,14 @@ def lote(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, tempo
     if (codigo := _sem_modelo(doenca, modelos)) is not None:
         return codigo
     try:
-        _lote(Path(dados), processos or _processos(), raiz, modelos, temporadas,
-              proveniencia or (lambda: protocolo.proveniencia_modelos(raiz)), relatar,
-              executar or unidades.executar)
+        # antes de qualquer outra coisa: nem a trava de D-08 nem a mudança de pasta podem correr em dois
+        with _um_por_vez(dados):
+            _lote(Path(dados), processos or _processos(), raiz, modelos, temporadas,
+                  proveniencia or (lambda: protocolo.proveniencia_modelos(raiz)), relatar,
+                  executar or unidades.executar)
+    except JaRodando:
+        print("o lote já está rodando")
+        return RODANDO
     except (Recusa, unidades.Mudou) as e:
         print(e)
         return SEM_COMMIT
@@ -237,6 +364,7 @@ def _processos():
 
 def _lote(dados, processos, raiz, modelos, temporadas, conferir, relatar, executar):
     registro = _proveniencia(conferir)
+    _conferir_trava(dados, raiz, registro)
     regras = protocolo.carregar(raiz)
     disputadas = temporadas or temporadas_disputadas(regras, modelos)
 
@@ -249,6 +377,8 @@ def _lote(dados, processos, raiz, modelos, temporadas, conferir, relatar, execut
 
     # a disputa das quatro temporadas primeiro: o modelo de 2026-27 existe antes das unidades do teste (D-11)
     rodar(unidades_de_disputa(modelos, disputadas))
+    # a trava arma antes da primeira nota: a disputa já calcula erro em temporadas de teste
+    _armar(dados, *(registro[c] for c in ("commit_codigo", "sha256_modelos", "sha256_vigiados")))
     selecao = _selecao_pronta(dados, registro, disputadas)
     if selecao is None:
         escolhas = disputar(dados, raiz, modelos, disputadas)
@@ -262,8 +392,59 @@ def _lote(dados, processos, raiz, modelos, temporadas, conferir, relatar, execut
         from previsao import relatorio_modelos
 
         relatar = relatorio_modelos.relatar
+    saidas = pasta_saidas(dados) / "saidas.json"
+    saidas.unlink(missing_ok=True)
     relatar(dados=dados, raiz=raiz, proveniencia=registro)
     sem_mudanca()
+    unidades.gravar_json(saidas, {
+        "sha256_vigiados": registro["sha256_vigiados"], "commit": registro["commit_codigo"],
+        "arquivos": {n: _sha256(pasta_saidas(dados) / n) for n in ("selecao.json", *SAIDAS)}})
+
+
+# --- conferir
+
+
+def conferir(dados=RAIZ / "dados", disputa=False, doenca="dengue", raiz=RAIZ, temporadas=None, proveniencia=None):
+    """0 se está tudo no lugar e é do código de agora, 1 se falta. Não mostra nota nem vencedor."""
+    modelos = protocolo.carregar_modelos(raiz)
+    if (codigo := _sem_modelo(doenca, modelos)) is not None:
+        return codigo
+    try:
+        registro = _proveniencia(proveniencia or (lambda: protocolo.proveniencia_modelos(raiz)))
+    except Recusa as e:
+        print(e)
+        return SEM_COMMIT
+    dados, sha = Path(dados), registro["sha256_vigiados"]
+    pasta = pasta_saidas(dados)
+    if disputa:
+        # com selecao.json a trava está armada
+        temporada = modelos["previsao_real"]["temporada"]
+        pronta = _selecao_pronta(dados, registro, [temporada]) is not None
+        print(f"a escolha de {temporada} {'está' if pronta else 'não está'} pronta")
+        return FEITO if pronta else FALTA
+
+    regras = protocolo.carregar(raiz)
+    disputadas = temporadas or temporadas_disputadas(regras, modelos)
+    selecao = _selecao_pronta(dados, registro, disputadas)
+    lista, problemas = unidades_de_disputa(modelos, disputadas), []
+    if selecao is None:
+        problemas.append("falta selecao.json deste código; as unidades do teste só se contam depois dela")
+    else:
+        de_teste = [s for s in disputadas if s != modelos["previsao_real"]["temporada"]]
+        lista += unidades_de_teste(regras, modelos, {s: selecao["temporadas"][s] for s in de_teste})
+    lista = list(dict.fromkeys(lista))
+    if faltam := sum(not unidades.vale(u, dados, sha) for u in lista):
+        problemas.append(f"faltam {faltam} de {len(lista)} unidades")
+    feito = _ler_json(pasta / "saidas.json") or {}
+    hashes = feito.get("arquivos", {}) if feito.get("sha256_vigiados") == sha else {}
+    if ruins := [n for n in ("selecao.json", *SAIDAS)
+                 if not (pasta / n).is_file() or hashes.get(n) != _sha256(pasta / n)]:
+        problemas.append(f"faltam saídas ou elas não conferem: {', '.join(ruins)}")
+    for problema in problemas:
+        print(problema)
+    if not problemas:
+        print(f"{len(lista)} unidades e as saídas no lugar")
+    return FALTA if problemas else FEITO
 
 
 # --- piloto
@@ -335,11 +516,14 @@ def piloto(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, tem
 
 def principal(argv=None):
     p = argparse.ArgumentParser(prog="python -m previsao.experimento", description="Rodadas e disputa dos modelos.")
-    p.add_argument("modo", choices=["lote", "piloto"])
+    p.add_argument("modo", choices=["lote", "piloto", "conferir"])
+    p.add_argument("--disputa", action="store_true", help="(conferir) só a escolha da previsão real")
     p.add_argument("--dados", default=RAIZ / "dados", help="pasta dados")
     p.add_argument("--processos", type=int, help="unidades em paralelo")
     p.add_argument("--doenca", default="dengue")
     args = p.parse_args(argv)
+    if args.modo == "conferir":
+        return conferir(args.dados, args.disputa, args.doenca)
     modo = {"lote": lote, "piloto": piloto}[args.modo]
     return modo(dados=args.dados, processos=args.processos, doenca=args.doenca)
 

@@ -127,25 +127,25 @@ def esquecer():
     _CONTEXTO.clear()
 
 
-def _contexto(u, dados, raiz, marca):
+def _contexto(u, dados, raiz, marca, copias):
     """(arquivo, atributos por data), reaproveitados enquanto nada disto muda."""
-    chave = (str(dados), str(raiz), marca, u.cenario, u.semente, u.tratamento, u.clima)
+    chave = (str(dados), str(raiz), str(copias), marca, u.cenario, u.semente, u.tratamento, u.clima)
     if _CONTEXTO.get("chave") != chave:
         esquecer()
-        _CONTEXTO.update(chave=chave, arquivo=Arquivo(dados, cenario=u.cenario, semente=u.semente, raiz=raiz),
+        _CONTEXTO.update(chave=chave, arquivo=Arquivo(dados, copias, u.cenario, u.semente, raiz),
                          atributos={})
     return _CONTEXTO["arquivo"], _CONTEXTO["atributos"]
 
 
-def calcular(u: Unidade, dados, raiz=RAIZ, ate=None, marca=None) -> dict:
+def calcular(u: Unidade, dados, raiz=RAIZ, ate=None, marca=None, copias=None) -> dict:
     """A unidade em memória: {linhas, reservas, fontes, segundos, segundos_ajuste, ajustes}. Nada é gravado.
 
     Com ate, só as datas de previsão até esse dia, no mesmo calendário de reajuste. marca separa o que o
-    processo guarda entre versões do código.
+    processo guarda entre versões do código. copias é a pasta das cópias semanais; sem ela, a de dados.
     """
     inicio, segundos_ajuste, ajustes = time.monotonic(), 0.0, 0
     regras = protocolo.carregar_modelos(raiz)
-    a, cache = _contexto(u, dados, raiz, marca)
+    a, cache = _contexto(u, dados, raiz, marca, copias)
     populacao = pop_ibge.carregar(raiz, dados)
     agenda = datas([u.temporada], a.protocolo["horizonte"]["horizontes"])
     config = {"fourier": u.tamanho_ou_k, "clima": u.clima, "tratamento": u.tratamento, "regras": regras}

@@ -1,0 +1,20 @@
+# Correções de defeito feitas depois do primeiro resultado dos modelos (D-08).
+# Com a trava armada (dados/derivados/modelos/primeiro-resultado.json ou selecao.json), o lote só roda um
+# commit em arquivo vigiado (protocolo.VIGIADOS_MODELOS) se ele estiver registrado aqui, e este arquivo
+# commitado. Nenhum número de resultado entra aqui.
+#
+# Formato de cada registro:
+#
+#   [[correcao]]
+#   commit = "os 40 caracteres do hash"
+#   data = AAAA-MM-DD
+#   defeito = "o que estava errado"
+#   arquivos = ["previsao/exemplo.py"]
+#
+# Regras:
+# (a) Correção da fase 2 em arquivo vigiado, com o lote rodando, faz o lote parar. Para não parar, fazer a
+#     correção num git worktree separado e juntar ao main depois do fim. Se for urgente e juntada antes:
+#     parar o lote, commitar, registrar aqui e rodar de novo. Antes de a trava armar, basta relançar.
+# (b) Melhoria não é correção e nunca reescreve a primeira versão (D-08). Se for pedida depois, vira versão
+#     nova, com modelos-v2.toml e as saídas em dados/derivados/modelos/v2/, ao lado da primeira, que fica
+#     como está, com o commit dela em modelos.json. A versão 2 não é implementada na fase 3.
