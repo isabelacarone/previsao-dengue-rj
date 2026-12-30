@@ -1,0 +1,122 @@
+# Regras dos modelos, da disputa e da calibração.
+# O primeiro commit deste arquivo é o congelamento (D-12): ele vem antes de qualquer erro de modelo calculado
+# com dado real. Depois dele, qualquer mudança é uma alteração declarada.
+# O commit não é enviado para fora: a data dele é a do relógio da máquina local.
+# protocolo.toml não muda; o que vale para as referências continua lá.
+# O lote roda no notebook (decisão da usuária, 2026-12-30), e não no mini PC: os resultados entre as duas
+# máquinas não foram comparados.
+
+# Só a versão 1 está implementada; outro valor é recusado.
+versao = 1
+
+[doencas]
+# A doença é parâmetro, mas só a dengue tem modelo treinado (D-15).
+treinadas = ["dengue"]
+
+[bibliotecas]
+# Versão instalada diferente destas faz a proveniência recusar a rodada.
+lightgbm = "4.7.0"
+statsforecast = "2.1.1"
+pandas = "2.3.3"
+numpy = "2.5.5"
+
+[tratamento]
+# O tratamento supõe sempre a curva central, nos três cenários: na data não se sabe qual é a certa (D-04).
+# A curva do próprio cenário é só o limite otimista, à parte (D-05).
+# Só este valor está implementado; outro é recusado.
+curva = "central"
+
+[atributos]
+# log1p das semanas 0 a 5 antes do sábado de referência, menos o nível recente.
+defasagens = 6
+# Semanas que formam o nível recente, o "b" do alvo. O alvo relativo é o que dá efeito ao tratamento numa
+# árvore: dividir só as defasagens pela fração vista não muda a ordem dos valores.
+nivel_semanas = 4
+clima_campos = ["temp_med", "umid_med", "precip_tot"]
+# Média de 4 semanas e a das 4 anteriores, para o nível e a mudança.
+clima_janela = 4
+# A janela recente termina 2 semanas antes do sábado de referência: é a folga de 14 dias do clima (D-14).
+clima_folga_semanas = 2
+# Treino do LightGBM, em cada ajuste:
+# - só entra alvo com sábado até o sábado de referência do ajuste menos 10 semanas;
+# - o valor do alvo é o que se via no dia do ajuste, e não o total final.
+# A primeira origem de treino é a sexta semana do histórico, quando as defasagens já existem.
+primeira_origem = 6
+
+[lightgbm]
+# Sem bagging nem sorteio de atributos, com 1 thread: o mesmo dado dá a mesma previsão, e o lote paraleliza
+# por processos.
+arvores = 200
+learning_rate = 0.05
+max_bin = 63
+seed = 0
+num_threads = 1
+
+# Os dois tamanhos que disputam: poucas folhas com muitos casos por folha contra o contrário.
+[lightgbm.tamanhos.pequeno]
+num_leaves = 15
+min_data_in_leaf = 200
+
+[lightgbm.tamanhos.grande]
+num_leaves = 63
+min_data_in_leaf = 100
+
+[arima]
+# Pares de seno e cosseno como sazonalidade anual: a sazonalidade de 52 semanas do próprio ARIMA não
+# terminou de ajustar no teste de viabilidade.
+fourier = [0, 2]
+periodo = 52.18
+# Uma diferença no máximo, para a previsão em log não explodir.
+max_d = 1
+# O clima entra com 6 semanas de atraso: assim as 4 semanas previstas já são conhecidas (4 de horizonte
+# mais 2 de folga), sem usar previsão do tempo.
+clima_atraso_semanas = 6
+# Reserva: passeio aleatório, com o desvio tirado das últimas 52 semanas. Entra quando o modelo sai sem
+# dinâmica (p = d = q = 0, em qualquer forma, inclusive com Fourier ou clima), quando não há semana com clima
+# completo, quando o ajuste ou a atualização falham e quando a previsão não é finita.
+reserva_semanas = 52
+
+[reajuste]
+# A cada 8 semanas, por custo de computação. O piloto de tempo podia mudar para 13, só antes do congelamento.
+semanas = 8
+
+[sementes]
+# Fixadas antes da rodada. O escolhido roda com as 10 do protocolo; o resto, com 3 (D-09).
+disputa = [0, 1, 2]
+comparacoes = [0, 1, 2]
+escolhido = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+revisado = [0]
+
+[disputa]
+# Cada temporada é escolhida com as 3 anteriores e só com o que se sabia na data (D-01, D-03).
+# t_S é a primeira data de previsão da temporada escolhida. O observado de cada alvo é o que se via quando a
+# semana completou 10 semanas de idade, nunca o total final, e só entra alvo com sábado até o sábado de
+# referência de t_S menos 10 semanas. A nota é calculada sobre os quantis já calibrados.
+temporadas_anteriores = 3
+cenario = "central"
+# Só este valor está implementado; outro é recusado.
+metrica = "wis_log calibrado"
+# Diferença menor que esta é empate, resolvido na ordem abaixo, sempre pelo mais simples.
+empate = 1e-6
+desempate = ["sem_clima", "sem_tratamento", "menor", "autoarima"]
+
+[calibracao]
+# Intervalos ajustados pelos erros passados já observáveis na data; a mediana não muda (MODEL-04).
+# O observado é o da idade 10, como na disputa, e só conta se a semana já tinha essa idade na data.
+# Os erros vêm da mesma configuração, cenário e semente, na temporada e na anterior. Na disputa, a anterior
+# só entra se também disputa: a temporada mais antiga calibra só com os próprios erros.
+coberturas = [0.50, 0.80, 0.90, 0.95]
+janela_semanas = 52
+# Com menos erros que isto no grupo, o intervalo fica como saiu do modelo.
+minimo = 200
+# Grupos pelo nível recente visto: 0; acima de 0 até 10; acima de 10. O erro depende do nível.
+grupos_nivel = [0, 10]
+
+[veredito]
+# "Clima ajuda" e "tratar o atraso ajuda" saem um para cada modelo, porque o escolhido pode mudar entre
+# temporadas (decisão da usuária, 2026-12-30).
+por = "modelo"
+
+[previsao_real]
+# Mesma regra de disputa, com 2023-24, 2024-25 e 2025-26 (decisão da usuária, 2026-12-30).
+temporada = "2026-27"
