@@ -14,8 +14,9 @@ A trava de D-08 arma antes da primeira nota (primeiro-resultado.json). Armada, m
 roda, e commit em arquivo vigiado só roda registrado em correcoes.toml; aí as saídas antigas vão para
 anterior-<commit>/ antes de qualquer cálculo novo.
 
-piloto mede o tempo de uma unidade de cada modelo, em memória, e projeta o tempo do lote. Não pontua, não
-grava e não exige commit.
+piloto mede o tempo de uma unidade de cada modelo, em memória, na temporada de disputa mais recente (a de
+histórico mais longo), e o de uma calibração, sobre previsões inventadas; com isso projeta o tempo do lote.
+Não pontua, não grava em dados e não exige commit.
 
 conferir diz se todas as unidades e saídas existem e são do código de agora. Com --disputa, só se a escolha da
 temporada da previsão real está pronta. Não mostra nota nem vencedor.
@@ -423,7 +424,7 @@ def _horas(segundos):
 
 
 def piloto(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, temporadas=None, agora=None):
-    """Mede uma unidade de cada modelo e projeta o tempo do lote. Não pontua nem grava.
+    """Mede uma unidade de cada modelo e uma calibração e projeta o tempo do lote. Não pontua nem grava.
 
     temporadas são as disputadas; agora é trocável no teste.
     """
@@ -433,7 +434,8 @@ def piloto(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, tem
     processos = processos or _processos()
     regras = protocolo.carregar(raiz)
     disputadas = temporadas or temporadas_disputadas(regras, modelos)
-    temporada = temporadas_de_disputa(modelos, disputadas)[0]
+    # a mais recente: o treino e os atributos crescem com o histórico, e a mais antiga subestimaria o lote
+    temporada = temporadas_de_disputa(modelos, disputadas)[-1]
     tamanhos = modelos["lightgbm"]["tamanhos"]
     tamanhos = sorted(tamanhos, key=lambda n: tamanhos[n]["num_leaves"])
     ks = sorted(modelos["arima"]["fourier"])
@@ -459,6 +461,16 @@ def piloto(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, tem
 
     disputa = unidades_de_disputa(modelos, disputadas)
     de_teste = [s for s in disputadas if s != modelos["previsao_real"]["temporada"]]
+    # o relatório calibra as unidades de cada temporada de teste; a quantidade não depende de qual venceu
+    qualquer = {m: {"modelo": m, "tamanho_ou_k": k[-1], "clima": True, "tratamento": "central"}
+                for m, k in zip(MODELOS, (tamanhos, ks))}
+    escolha = {"melhor": qualquer, "escolhido": qualquer[MODELOS[0]]}
+    no_relatorio = sum(u.temporada == s for s in de_teste
+                       for u in unidades_de_teste(regras, modelos, {s: escolha}))
+    uma = unidades.cronometrar_calibracao(temporada, dados, raiz)
+    calibracao_disputa, calibracao_relatorio = uma * len(disputa), uma * no_relatorio
+    print(f"calibração da disputa: {len(disputa)} unidades, {_horas(calibracao_disputa)}")
+    print(f"calibração do relatório: {no_relatorio} unidades, {_horas(calibracao_relatorio)}")
     casos = [("mesma configuração nas três temporadas", False), ("configuração diferente em cada uma", True)]
     for semanas in (8, 13):
         for rotulo, alternar in casos:
@@ -472,10 +484,11 @@ def piloto(dados=RAIZ / "dados", processos=None, doenca="dengue", raiz=RAIZ, tem
                     escolhas[s] = {"melhor": melhor, "escolhido": melhor[escolhido]}
                 lista = list(dict.fromkeys(disputa + unidades_de_teste(regras, modelos, escolhas)))
                 lgbm, arima = (segundos(m, lista, semanas) for m in MODELOS)
+                soma = lgbm + arima + calibracao_disputa + calibracao_relatorio
                 print(f"reajuste a cada {semanas} semanas, {rotulo}, escolhido {escolhido}: {len(lista)} unidades; "
-                      f"LightGBM {_horas(lgbm)}, AutoARIMA {_horas(arima)}, soma {_horas(lgbm + arima)}")
+                      f"LightGBM {_horas(lgbm)}, AutoARIMA {_horas(arima)}, soma com as calibrações {_horas(soma)}")
     for semanas in (8, 13):
-        ate_a_escolha = sum(segundos(m, disputa, semanas) for m in MODELOS)
+        ate_a_escolha = sum(segundos(m, disputa, semanas) for m in MODELOS) + calibracao_disputa
         quando = (agora or datetime.now()) + timedelta(seconds=ate_a_escolha)
         print(f"selecao.json, com reajuste a cada {semanas} semanas: {_horas(ate_a_escolha)}, "
               f"por volta de {quando:%Y-%m-%d %H:%M}")

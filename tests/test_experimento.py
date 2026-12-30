@@ -25,7 +25,7 @@ from test_referencias import gravar
 
 pytest.importorskip("lightgbm")
 
-from previsao import avaliar, experimento, metricas, protocolo, relatorio_modelos, unidades
+from previsao import avaliar, calibrar, experimento, metricas, protocolo, relatorio_modelos, unidades
 from previsao.arquivo import Arquivo, sabado_ref
 from previsao.referencias import Referencias
 from previsao.unidades import Unidade
@@ -515,6 +515,56 @@ def test_piloto_nao_grava_nada(pronta, tmp_path, capsys):
     for trecho in ("LightGBM", "AutoARIMA", "soma", "mesma configuração", "diferente em cada uma",
                    "a cada 8 semanas", "a cada 13 semanas", "selecao.json", "2027-01-01"):
         assert trecho in saida
+
+
+def test_piloto_mede_a_temporada_mais_recente_e_soma_as_calibracoes(pronta, tmp_path, monkeypatch, capsys):
+    dados, raiz = copiar(pronta, tmp_path)
+    medidas = []
+
+    def cronometrar(u, *args):
+        medidas.append(u.temporada)
+        return 2 * 36.0, 0.5  # 36 s por unidade entregue, com 2 processos
+
+    def calibracao(temporada, *args):
+        medidas.append(temporada)
+        return 36.0
+
+    monkeypatch.setattr(unidades, "cronometrar", cronometrar)
+    monkeypatch.setattr(unidades, "cronometrar_calibracao", calibracao)
+    disputadas = [DISPUTADA, "2024-25", "2026-27"]
+    assert experimento.piloto(dados, 2, raiz=raiz, temporadas=disputadas, agora=datetime(2027, 1, 1, 10)) == 0
+    assert medidas == ["2025-26"] * 3  # disputam 2022-23, 2023-24 e 2025-26
+
+    modelos = protocolo.carregar_modelos(raiz)
+    n = len(experimento.unidades_de_disputa(modelos, disputadas))
+    saida = capsys.readouterr().out.splitlines()
+    no_relatorio = 2 * (len(experimento.unidades_de_teste(protocolo.carregar(raiz), modelos, {"2024-25": {
+        "melhor": {m: {"modelo": m, "tamanho_ou_k": k, "clima": True, "tratamento": "central"}
+                   for m, k in (("lightgbm", "pequeno"), ("autoarima", 0))},
+        "escolhido": {"modelo": "lightgbm"}}})) // 2)
+    assert f"calibração da disputa: {n} unidades, {experimento._horas(36 * n)}" in saida
+    assert f"calibração do relatório: {no_relatorio} unidades, {experimento._horas(36 * no_relatorio)}" in saida
+    primeira = next(l for l in saida if l.startswith("reajuste a cada 8 semanas, mesma"))
+    unidades_ = int(re.search(r": (\d+) unidades;", primeira)[1])
+    # 36 s por unidade divididos por 2 processos, mais as duas calibrações, num processo
+    assert primeira.endswith(experimento._horas(18 * unidades_ + 36 * (n + no_relatorio)))
+    assert f"{experimento._horas(18 * n + 36 * n)}, por volta de" in "\n".join(saida)
+
+
+def test_calibracao_do_piloto_nao_usa_previsao_dos_modelos(pronta, tmp_path, monkeypatch):
+    dados, raiz = copiar(pronta, tmp_path)
+    antes, vistas, original = sorted(dados.rglob("*")), [], calibrar.Calibrador.__init__
+
+    def espiar(self, linhas, *args):
+        vistas.extend(linhas)
+        original(self, linhas, *args)
+
+    monkeypatch.setattr(calibrar.Calibrador, "__init__", espiar)
+    monkeypatch.setattr(unidades, "calcular", lambda *a, **k: pytest.fail("chamou os modelos"))
+    assert unidades.cronometrar_calibracao("2024-25", dados, raiz) > 0
+    assert sorted(dados.rglob("*")) == antes
+    assert {l["temporada"] for l in vistas} == {"2023-24", "2024-25"}
+    assert len({l["geocodigo"] for l in vistas}) == len(GEOS)
 
 
 # --- trava de congelamento e de correção

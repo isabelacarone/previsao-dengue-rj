@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import os
+import random
 import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -231,6 +232,16 @@ def calcular(u: Unidade, dados, raiz=RAIZ, ate=None, marca=None, copias=None) ->
             "segundos_ajuste": segundos_ajuste, "ajustes": ajustes}
 
 
+def _escrever(destino: Path, linhas):
+    """A tabela de uma unidade, gravada inteira ou não gravada."""
+    with substituir(destino) as temporario, _gz(temporario) as f:
+        escritor = csv.writer(f, lineterminator="\n")
+        escritor.writerow(COLUNAS)
+        for l in linhas:
+            escritor.writerow([l["referencia"], l["geocodigo"], l["temporada"], l["sabado_ref"], l["sabado_alvo"],
+                               l["h"], l["nivel_recente"], *l["quantis"]])
+
+
 def rodar_unidade(u: Unidade, dados, raiz=RAIZ, ate=None, registro=None):
     """Calcula e grava a unidade; devolve os segundos, ou None se ela já valia.
 
@@ -249,12 +260,7 @@ def rodar_unidade(u: Unidade, dados, raiz=RAIZ, ate=None, registro=None):
         raise Mudou(f"arquivo vigiado mudou durante {u.chave}; unidade não gravada")
     tabela, do_registro = arquivos(u, dados)
     do_registro.unlink(missing_ok=True)
-    with substituir(tabela) as temporario, _gz(temporario) as f:
-        escritor = csv.writer(f, lineterminator="\n")
-        escritor.writerow(COLUNAS)
-        for l in feito["linhas"]:
-            escritor.writerow([l["referencia"], l["geocodigo"], l["temporada"], l["sabado_ref"], l["sabado_alvo"],
-                               l["h"], l["nivel_recente"], *l["quantis"]])
+    _escrever(tabela, feito["linhas"])
     gravar_json(do_registro, {
         "unidade": asdict(u), "sha256": hashlib.sha256(tabela.read_bytes()).hexdigest(), "proveniencia": registro,
         "fontes": feito["fontes"], "segundos": round(feito["segundos"], 1), "reservas": feito["reservas"]})
@@ -364,3 +370,31 @@ def cronometrar(u: Unidade, dados, raiz=RAIZ, processos=6) -> tuple[float, float
     relogio = time.monotonic() - inicio
     esquecer()
     return relogio, sum(a for _, a in tempos) / max(sum(s for s, _ in tempos), 1e-9)
+
+
+def cronometrar_calibracao(temporada: str, dados, raiz=RAIZ) -> float:
+    """Segundos de um calibrar_unidade da temporada, com a anterior, num processo.
+
+    As previsões são inventadas: o piloto roda antes do congelamento, e calibrar as dos modelos calcularia erro
+    deles (D-12). As duas tabelas vão para uma pasta temporária, fora de dados, e são apagadas. O observado é
+    refeito do zero, sem o que a disputa e o relatório reaproveitam entre unidades.
+    """
+    regras = protocolo.carregar_modelos(raiz)
+    a = Arquivo(dados, raiz=raiz)
+    u, anterior = (Unidade("lightgbm", "pequeno", False, "central", regras["disputa"]["cenario"], 0, s)
+                   for s in (temporada, temporada_antes(temporada)))
+    sorteio, horizontes = random.Random(0), a.protocolo["horizonte"]["horizontes"]
+    for geo in a.municipios:
+        a.inicio(geo)  # a leitura do histórico é uma por rodada, e fica fora da conta
+    with tempfile.TemporaryDirectory() as temporaria:
+        for unidade in (anterior, u):
+            _escrever(arquivos(unidade, temporaria)[0], (
+                {"referencia": unidade.modelo, "geocodigo": geo, "temporada": unidade.temporada,
+                 "sabado_ref": t - TERCA, "sabado_alvo": sabado, "h": h,
+                 "nivel_recente": sorteio.choice([0.0, 5.0, 50.0]),
+                 "quantis": sorted(round(sorteio.uniform(0, 100), 6) for _ in QUANTIS)}
+                for t, alvos in datas([unidade.temporada], horizontes).items()
+                for geo in a.municipios for h, (_, sabado) in alvos.items()))
+        inicio = time.monotonic()
+        calibrar_unidade(u, anterior, a, temporaria, regras)
+        return time.monotonic() - inicio
