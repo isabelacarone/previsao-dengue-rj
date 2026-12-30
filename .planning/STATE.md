@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: "Fase 3: 9 planos prontos para executar; fase 2 aguarda as terças de janeiro"
-last_updated: "2026-12-30T03:59:58.774Z"
-last_activity: 2026-12-30 -- Phase 03 planning complete
+last_updated: "2026-12-30T17:24:36.778Z"
+last_activity: 2026-12-30 -- Phase 03 execution started
 progress:
   total_phases: 4
   completed_phases: 1
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** Uma avaliação honesta: a previsão de cada data usa só o que se sabia naquela data, dentro do que os dados permitem, e o resultado sai publicado mesmo que o modelo perca para uma referência simples.
-**Current focus:** Phase 2 — referências e avaliação no tempo
+**Current focus:** Phase 03 — modelos-com-intervalo-de-incerteza
 
 ## Current Position
 
-Phase: 02 (refer-ncias-e-avalia-o-no-tempo) — EXECUTING
-Plan: 7 of 7
-Status: Fase 2 verificada, 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12. Fase 3 planejada (9 planos), pronta para executar
-Last activity: 2026-12-30 -- Phase 03 planning complete
+Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
+Plan: 1 of 9
+Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
+Last activity: 2026-12-30 -- Phase 03 execution started
 
 Progress: [██████████] 100% dos planos já escritos
 
