@@ -473,11 +473,13 @@ A calibração é o único pedaço feito à mão (poucas linhas).
 | A6 | `uv run` sem grupo não remove o grupo | Stack | Reinstalar; ambientes separados protegem o mini PC |
 | A7 | Reserva por passeio aleatório é suficiente | Pattern 3 | Intervalo estranho em municípios pequenos; a calibração compensa em parte |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Veredito de clima e atraso: um por modelo ou só do escolhido?** O escolhido pode mudar entre temporadas, o que misturaria modelos. Padrão: um por modelo.
-2. **Para a previsão real de 2026-27, vale a mesma regra (disputa em 2023-24, 2024-25 e 2025-26)?** Usa temporadas de teste como passado, com a regra escrita antes. Padrão: sim.
-3. **Pode deixar o computador rodando duas noites (cerca de 20 h no total)?** Padrão: sim, com reajuste a cada 8 semanas; se o piloto projetar mais de 24 h só de LightGBM, 13 semanas.
+Resolvidas por padrão, definido no planejamento. A usuária ainda não decidiu nenhuma e pode mudar cada uma no checkpoint do plano 03-01.
+
+1. **Veredito de clima e atraso: um por modelo ou só do escolhido?** O escolhido pode mudar entre temporadas, o que misturaria modelos. Padrão: um por modelo. (RESOLVED: padrão em uso, ainda aberto para a usuária mudar no checkpoint do 03-01.)
+2. **Para a previsão real de 2026-27, vale a mesma regra (disputa em 2023-24, 2024-25 e 2025-26)?** Usa temporadas de teste como passado, com a regra escrita antes. Padrão: sim. (RESOLVED: padrão em uso, ainda aberto para a usuária mudar no checkpoint do 03-01.)
+3. **Pode deixar o computador rodando duas noites (cerca de 20 h no total)?** Padrão: sim, com reajuste a cada 8 semanas; se o piloto projetar mais de 24 h só de LightGBM, 13 semanas. (RESOLVED: padrão em uso, ainda aberto para a usuária mudar no checkpoint do 03-01.)
 
 ## Environment Availability
 

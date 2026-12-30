@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Fase 3: contexto definido; fase 2 aguarda as terças de janeiro"
-last_updated: "2026-12-30T02:35:17.743Z"
-last_activity: 2026-12-29
+stopped_at: "Fase 3: 9 planos prontos para executar; fase 2 aguarda as terças de janeiro"
+last_updated: "2026-12-30T03:59:58.774Z"
+last_activity: 2026-12-30 -- Phase 03 planning complete
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 12
+  total_plans: 21
   completed_plans: 12
   percent: 25
 ---
@@ -27,8 +27,8 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 
 Phase: 02 (refer-ncias-e-avalia-o-no-tempo) — EXECUTING
 Plan: 7 of 7
-Status: Verificada, 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2026-12-29
+Status: Fase 2 verificada, 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12. Fase 3 planejada (9 planos), pronta para executar
+Last activity: 2026-12-30 -- Phase 03 planning complete
 
 Progress: [██████████] 100% dos planos já escritos
 
@@ -76,6 +76,8 @@ Recent decisions affecting current work:
 - [Phase 02-04]: Referências só contam o erro de alvo com idade 10 até a data; o modo real de prever não grava antes da primeira terça; fontes inclui as cópias lidas
 - [Phase 02-06]: Previsão que não confere com o registro fica sem nota no teste real; commit só de documento não descarta a rodada do passado
 
+- [Phase 03, planejamento]: Lista vigiada própria dos modelos, para uma mudança neles não travar as referências (D-11); a trava de D-08 arma antes da disputa, que já calcula erro em temporadas de teste
+
 ### Pending Todos
 
 None yet.
@@ -86,6 +88,7 @@ None yet.
 - [Phase 2] Os cenários de atraso se apoiam em números de 2011 a 2016, só da cidade do Rio. O atraso atual no estado não foi medido
 - [Phase 2] A primeira coleta automática rodou em 2026-12-29, sem a semana encerrada no sábado anterior. As referências precisam lidar com essa ausência
 - [Phase 2] Critério 5 e AVAL-07 pendentes: conferir a previsão semanal em 2027-01-05 (14h às 18h) e em 2027-01-12. A chave e a rede do clima com o código novo só se provam em 2027-01-05, às 15h
+- [Phase 3] Se `03-HUMAN-UAT.md` já existir no fim da fase (backup do modelo pendente), acrescentar itens a ele, sem sobrescrever
 
 ## Deferred Items
 
@@ -98,5 +101,5 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-30T02:35:17.702Z
-Stopped at: Fase 3: contexto definido; fase 2 aguarda as terças de janeiro
-Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-CONTEXT.md
+Stopped at: Fase 3: 9 planos prontos para executar; fase 2 aguarda as terças de janeiro
+Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-01-PLAN.md

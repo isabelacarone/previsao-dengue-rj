@@ -115,7 +115,38 @@ Plans:
   4. Uma tabela compara o modelo com e sem clima, usando só o clima disponível na data da previsão
   5. A doença é informada como parâmetro ao rodar o código, e só há modelo treinado para dengue
 
-**Plans**: TBD
+**Plans**: 9 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 03-01-PLAN.md — Pacotes, regras dos modelos, atributos e LightGBM
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 03-02-PLAN.md — AutoARIMA e calibração dos intervalos
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 03-03-PLAN.md — Unidades retomáveis, disputa por temporada e trava
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 03-04-PLAN.md — Notas, tabelas e ensaio de ponta a ponta
+- [ ] 03-05-PLAN.md — Previsão real do modelo
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 03-06-PLAN.md — Revisão de código, congelamento das regras e início do lote
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 03-07-PLAN.md — Instalação autorizada no mini PC, assim que a escolha estiver travada
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 03-08-PLAN.md — Backup do modelo, depois da conferência de 2027-01-06
+- [ ] 03-09-PLAN.md — Fim do lote, critérios e revisão da usuária
 
 **Dependências:**
 
@@ -152,5 +183,5 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 7/7 | In Progress|  |
-| 3. Modelos com intervalo de incerteza | 0/TBD | Not started | - |
+| 3. Modelos com intervalo de incerteza | 0/9 | Not started | - |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
