@@ -164,9 +164,14 @@ def esquecer():
     _CONTEXTO.clear()
 
 
+def _do_contexto(u):
+    """O que, na unidade, decide se os atributos já guardados no processo servem para ela."""
+    return u.cenario, u.semente, u.tratamento, u.clima
+
+
 def _contexto(u, dados, raiz, marca, copias):
     """(arquivo, atributos por data), reaproveitados enquanto nada disto muda."""
-    chave = (str(dados), str(raiz), str(copias), marca, u.cenario, u.semente, u.tratamento, u.clima)
+    chave = (str(dados), str(raiz), str(copias), marca, *_do_contexto(u))
     if _CONTEXTO.get("chave") != chave:
         esquecer()
         _CONTEXTO.update(chave=chave, arquivo=Arquivo(dados, copias, u.cenario, u.semente, raiz),
@@ -362,6 +367,9 @@ def _preparar_processos():
 def executar(unidades: list, dados, raiz, registro, processos=6, conferir=None):
     """Roda as unidades que ainda não valem. Depois de cada uma, confere o código e as regras.
 
+    As pendentes saem agrupadas por contexto, para cada processo refazer os atributos o menos possível. A ordem
+    não muda o resultado de nenhuma.
+
     Levanta Mudou se sha256_vigiados mudou ou há arquivo vigiado sujo. O andamento só mostra a unidade e o
     tempo. conferir é trocável no teste.
     """
@@ -369,7 +377,7 @@ def executar(unidades: list, dados, raiz, registro, processos=6, conferir=None):
     sha = registro["sha256_vigiados"]
     if frases := unidades_com_outra_entrada(dados, raiz, sha):
         raise Mudou(recusa_de_entrada(frases))
-    pendentes = [u for u in dict.fromkeys(unidades) if not vale(u, dados, sha)]
+    pendentes = sorted((u for u in dict.fromkeys(unidades) if not vale(u, dados, sha)), key=_do_contexto)
     a = Arquivo(dados, raiz=raiz) if pendentes else None
     esperadas = {s: entradas(s, dados, raiz, a) for s in sorted({u.temporada for u in pendentes})}
 

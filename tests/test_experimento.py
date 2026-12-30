@@ -191,6 +191,26 @@ def test_executar_em_dois_processos(pronta, tmp_path, capsys):
     assert capsys.readouterr().out.count(" de 2: ") == 2
 
 
+def test_executar_agrupa_por_contexto_sem_mudar_a_saida(pronta, tmp_path, monkeypatch):
+    dados, raiz = copiar(pronta, tmp_path / "junto")
+    lista = [lgbm(), lgbm(semente=1), lgbm(temporada="2023-24"), lgbm(semente=1, temporada="2023-24")]
+    refeitos, original = [], unidades.esquecer
+
+    def contar():
+        if unidades._CONTEXTO:
+            refeitos.append(unidades._CONTEXTO["chave"])
+        original()
+
+    monkeypatch.setattr(unidades, "esquecer", contar)
+    unidades.executar(lista, dados, raiz, protocolo.proveniencia_modelos(raiz), processos=1)
+    assert len(refeitos) == 2  # um contexto por semente, e não um por unidade
+
+    sozinhas, raiz_sozinhas = copiar(pronta, tmp_path / "sozinhas")
+    for u in lista:
+        rodar(u, sozinhas, raiz_sozinhas)
+        assert unidades.arquivos(u, dados)[0].read_bytes() == unidades.arquivos(u, sozinhas)[0].read_bytes()
+
+
 def test_autoarima_sai_com_o_nivel_recente_do_lightgbm_e_calibra(pronta, tmp_path):
     dados, raiz = copiar(pronta, tmp_path)
     for u in (lgbm(), arima(clima=True)):
