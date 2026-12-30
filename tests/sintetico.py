@@ -49,8 +49,10 @@ def _clima(dados, corte):
     for i, d in enumerate(SEMANAS):
         ano, se = semana_de(d)
         for geo in GEOS:
-            valor = VENENO if corte and d + SEIS > corte else 20.0 + (i % 11) + GEOS.index(geo)
-            itens.append({"geocodigo": geo, "epiweek": ano * 100 + se, **dict.fromkeys(clima.CAMPOS.values(), valor)})
+            # cada campo com um período: três séries iguais fazem o ARIMA recusar a matriz
+            valores = {campo: VENENO if corte and d + SEIS > corte else 20.0 + (i % (11 + 2 * j)) + GEOS.index(geo)
+                       for j, campo in enumerate(clima.CAMPOS.values())}
+            itens.append({"geocodigo": geo, "epiweek": ano * 100 + se, **valores})
     _manifesto(dados / "brutos/mosqlimate-clima-semanal-92" / COLETA, "a.json",
                json.dumps({"items": itens}).encode())
 

@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from math import log1p
 
 import pytest
-from sintetico import VENENO, montar
+from sintetico import ARARUAMA, RIO, VENENO, montar
 from test_vazamento import CENARIOS, verificar_sem_vazamento
 
 from previsao import atributos, populacao, protocolo
@@ -11,7 +11,8 @@ from previsao.arquivo import Arquivo, sabado_ref
 from previsao.calendario import SEMANA
 
 pytest.importorskip("lightgbm")
-from previsao import modelo_lgbm
+pytest.importorskip("statsforecast")
+from previsao import modelo_arima, modelo_lgbm
 
 T = date(2025, 3, 4)
 
@@ -71,3 +72,40 @@ def test_o_veneno_esta_nos_dados(pastas):
     seguinte = sabado_ref(T) - timedelta(days=6) + SEMANA
     assert envenenado.total(3304557, seguinte) == VENENO != limpo.total(3304557, seguinte)
     assert max(l["pop"] for l in pop_envenenada) > VENENO > max(l["pop"] for l in pop_limpa)
+
+
+def prever_arima(tratamento, clima):
+    """Forma escolhida 8 semanas antes de t e previsão em t; a série e os coeficientes entram na comparação."""
+    def fazer(montado, t):
+        a, _, regras = montado
+        config = {"fourier": 2 if clima else 0, "clima": clima, "tratamento": tratamento, "regras": regras}
+        saida = []
+        for geo in (RIO, ARARUAMA):
+            forma = modelo_arima.escolher_forma(a, geo, t - 8 * SEMANA, config)
+            linhas, reservas = modelo_arima.prever(forma, a, geo, t, config)
+            ajuste = forma["modelo"] and forma["modelo"].model_["coef"]
+            saida.append(repr((ajuste, reservas, linhas)))
+        return saida
+    return fazer
+
+
+# as quatro versões no cenário central, e a mais completa nos outros dois
+@pytest.mark.parametrize(("cenario", "tratamento", "clima"), [
+    ("central", "nao", False), ("central", "central", False), ("central", "nao", True),
+    ("central", "central", True), ("rapida", "central", True), ("lenta", "central", True)])
+def test_o_que_e_posterior_nao_muda_o_autoarima(pastas, cenario, tratamento, clima):
+    verificar_sem_vazamento(prever_arima(tratamento, clima), montagem(pastas, cenario), T)
+
+
+def test_controle_positivo_arima_com_a_semana_seguinte_e_acusado(pastas, monkeypatch):
+    certa = modelo_arima.serie
+
+    def com_a_seguinte(a, geo, t, curva):
+        """Errada de propósito: a última posição recebe a semana que termina depois do sábado de referência."""
+        y = certa(a, geo, t, curva)
+        y[-1] = log1p(a.total(geo, sabado_ref(t) - timedelta(days=6) + SEMANA))
+        return y
+
+    monkeypatch.setattr(modelo_arima, "serie", com_a_seguinte)
+    with pytest.raises(AssertionError):
+        verificar_sem_vazamento(prever_arima("nao", False), montagem(pastas, "central"), T)

@@ -1,10 +1,13 @@
-"""Atributos, tratamento do atraso, linhas de treino e quantis do LightGBM, com dado sintético."""
+"""Atributos, tratamento do atraso, linhas de treino e quantis dos dois modelos, com dado sintético."""
+import copy
+import shutil
 from datetime import date, timedelta
 from math import isnan, log, log1p
 from statistics import fmean
 
 import pytest
-from sintetico import ANGRA, ARARUAMA, GEOS, RIO, montar, serie
+from sintetico import ANGRA, ARARUAMA, GEOS, RIO, SEMANAS, montar, serie
+from test_referencias import gravar
 
 from previsao import atraso, atributos, populacao, protocolo
 from previsao.arquivo import Arquivo, sabado_ref
@@ -196,3 +199,135 @@ def test_quantis_cruzados_e_negativos_sao_corrigidos():
     boosters = [Fixo(z) for z in (2, -5, 1, 0, -1, 3, -2, 4, -3)]
     (q,) = modelo_lgbm.prever(boosters, [[0.0]], [1.0])
     assert q == sorted(q) and q[0] == 0 and q.count(0) == 4
+
+
+# AutoARIMA
+
+DEPOIS = T + 8 * SEMANA
+
+
+@pytest.fixture(scope="module")
+def arima():
+    pytest.importorskip("statsforecast")
+    from previsao import modelo_arima
+
+    return modelo_arima
+
+
+def configuracao(regras, fourier=0, clima=False, tratamento="nao"):
+    return {"fourier": fourier, "clima": clima, "tratamento": tratamento, "regras": regras}
+
+
+def verificar_quantis(linhas, geo, t):
+    assert [l["h"] for l in linhas] == [1, 2, 3, 4]
+    for l in linhas:
+        assert set(l) == {"referencia", "geocodigo", "h", "sabado_ref", "sabado_alvo", "ponto", "quantis"}
+        assert l["referencia"] == "autoarima" and l["geocodigo"] == geo
+        assert l["sabado_ref"] == sabado_ref(t) and l["sabado_alvo"] == sabado_ref(t) + l["h"] * SEMANA
+        q = l["quantis"]
+        assert len(q) == 9 and q == sorted(q) and q[0] >= 0 and q == [round(v, 6) for v in q]
+        assert l["ponto"] == q[4]
+
+
+@pytest.mark.parametrize(("fourier", "clima", "tratamento"),
+                         [(0, False, "nao"), (2, False, "central"), (0, True, "central"), (2, True, "nao")])
+def test_quantis_do_arima(base, arima, fourier, clima, tratamento):
+    a, _, regras = base
+    config = configuracao(regras, fourier, clima, tratamento)
+    for geo in GEOS:
+        forma = arima.escolher_forma(a, geo, T, config)
+        linhas, reservas = arima.prever(forma, a, geo, DEPOIS, config)
+        verificar_quantis(linhas, geo, DEPOIS)
+        assert not reservas  # o dado sintético destes três ajusta
+
+
+def serie_que_estava_parada(tmp_path):
+    """Histórico do Rio todo zero até T e subindo depois, sem atraso."""
+    dados, raiz = montar(tmp_path)
+    pasta = dados / "brutos/infodengue-historico" / protocolo.carregar(raiz)["historico"]
+    shutil.rmtree(pasta)
+    corte = sabado_ref(T)
+    gravar(pasta, {RIO: {d: 0 if d + SEIS <= corte else 40 * (1 + (d + SEIS - corte) // SEMANA) for d in SEMANAS}})
+    return Arquivo(dados, cenario="revisado", raiz=raiz), protocolo.carregar_modelos(raiz)
+
+
+def verificar_que_sobe(arima, a, config):
+    forma = arima.escolher_forma(a, RIO, T, config)
+    linhas, reservas = arima.prever(forma, a, RIO, DEPOIS, config)
+    verificar_quantis(linhas, RIO, DEPOIS)
+    assert all(l["ponto"] > 0 for l in linhas), "a série subiu e a previsão ficou em zero"
+    return linhas, reservas
+
+
+def test_serie_parada_na_escolha_que_depois_sobe(tmp_path, arima, monkeypatch):
+    a, regras = serie_que_estava_parada(tmp_path)
+    config = configuracao(regras)
+    linhas, reservas = verificar_que_sobe(arima, a, config)
+    assert reservas == [{"geocodigo": RIO, "motivo": "forma sem dinâmica (p=d=q=0)"}]
+    ultimo = a.valor(RIO, sabado_ref(DEPOIS) - SEIS, DEPOIS)
+    assert linhas[0]["ponto"] == pytest.approx(ultimo)
+    larguras = [l["quantis"][-1] - l["quantis"][0] for l in linhas]
+    assert larguras == sorted(larguras) and larguras[0] > 0
+    # sem a reserva, o mesmo teste falha
+    monkeypatch.setattr(arima, "parada", lambda arma: False)
+    with pytest.raises(AssertionError):
+        verificar_que_sobe(arima, a, config)
+
+
+def test_municipio_sem_nenhuma_semana_ainda_tem_previsao(base, arima):
+    a, _, regras = base
+    t = date(2017, 1, 3)  # nenhuma semana acabou
+    for clima in (False, True):
+        config = configuracao(regras, clima=clima)
+        forma = arima.escolher_forma(a, RIO, t, config)
+        linhas, reservas = arima.prever(forma, a, RIO, t, config)
+        verificar_quantis(linhas, RIO, t)
+        assert all(l["quantis"] == [0.0] * 9 for l in linhas)
+        assert [r["geocodigo"] for r in reservas] == [RIO]
+
+
+@pytest.mark.parametrize("saida", ["erro", "nan"])
+def test_falha_na_atualizacao_cai_na_reserva(base, arima, saida):
+    class Quebrado:
+        def forward(self, y, h, **_):
+            if saida == "erro":
+                raise ValueError("falha com o valor 123")
+            return dict.fromkeys(arima.CHAVES, [float("nan")] * h)
+
+    a, _, regras = base
+    linhas, reservas = arima.prever({"modelo": Quebrado(), "motivo": None}, a, RIO, T, configuracao(regras))
+    verificar_quantis(linhas, RIO, T)
+    assert all(l["ponto"] > 0 for l in linhas)
+    motivo = "erro na atualização (ValueError)" if saida == "erro" else "previsão não finita"
+    assert reservas == [{"geocodigo": RIO, "motivo": motivo}]  # o texto do erro, com valor, não é guardado
+
+
+def test_semana_ausente_no_fim_nao_desloca_o_horizonte(tmp_path, arima):
+    dados, raiz = montar(tmp_path, faltando=[sabado_ref(T) - SEIS])
+    a = Arquivo(dados, cenario="revisado", raiz=raiz)
+    config = configuracao(protocolo.carregar_modelos(raiz))
+    y = arima.serie(a, RIO, T, None)
+    assert len(y) == (sabado_ref(T) - SEIS - a.inicio(RIO)) // SEMANA + 1
+    assert isnan(y[-1]) and not isnan(y[-2])
+    forma = arima.escolher_forma(a, RIO, date(2025, 2, 4), config)
+    linhas, reservas = arima.prever(forma, a, RIO, T, config)
+    assert not reservas and linhas[0]["sabado_alvo"] == sabado_ref(T) + SEMANA
+    # o mesmo que prever um passo a mais a partir da série que termina antes da lacuna
+    mais = forma["modelo"].forward(y[:-1], h=5, level=arima.INTERVALOS)
+    for l in linhas:
+        assert log1p(l["ponto"]) == pytest.approx(mais["mean"][l["h"]], rel=1e-6)
+
+
+@pytest.mark.parametrize(("fourier", "clima"), [(0, False), (2, True)])
+def test_forma_fixada_nao_muda_com_semanas_novas(base, arima, fourier, clima):
+    a, _, regras = base
+    config = configuracao(regras, fourier, clima)
+    forma = arima.escolher_forma(a, RIO, T, config)
+    estado = lambda: repr([forma["modelo"].model_[c] for c in ("arma", "coef", "sigma2")])
+    antes, na_escolha = estado(), arima.prever(forma, a, RIO, T, config)
+    intacta = copy.deepcopy(forma)
+    depois = arima.prever(forma, a, RIO, DEPOIS, config)
+    assert estado() == antes
+    assert [l["ponto"] for l in depois[0]] != [l["ponto"] for l in na_escolha[0]]  # os dados novos entram
+    assert arima.prever(intacta, a, RIO, DEPOIS, config) == depois
+    assert arima.prever(forma, a, RIO, T, config) == na_escolha
