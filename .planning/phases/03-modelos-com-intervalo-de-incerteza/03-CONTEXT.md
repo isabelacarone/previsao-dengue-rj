@@ -115,7 +115,7 @@ As decisões acima valem mais que a pesquisa quando houver diferença.
 ### Viabilidade medida (2026-12-29)
 Ambientes temporários, fora do projeto. Séries reais até junho de 2023, sem calcular erro. As configurações foram só para medir tempo e não são escolha de modelo.
 - LightGBM 4.7.0, StatsForecast 2.1.1, pandas 2.3.3 e NumPy 2.5.5 instalam e rodam juntos no Python 3.14, no Windows e no mini PC (Ubuntu). DuckDB 2.0.1 instalou junto no Windows. O `uv.lock` do projeto ainda não foi refeito
-- **Bloqueio no mini PC:** falta o pacote de sistema `libgomp1`, e sem ele o LightGBM não abre. Com uma cópia temporária da biblioteca, funcionou. A instalação exige administrador e autorização da usuária
+- **Mini PC pronto (2026-12-30):** a usuária instalou o pacote de sistema `libgomp1`, exigido pelo LightGBM. As bibliotecas estão num ambiente separado, que a coleta e a previsão atuais não usam (caminho em `dados/notas-locais.md`). O LightGBM treinou lá sem ajuste extra. Se o `uv.lock` fixar outras versões, refazer esse ambiente
 - LightGBM com 234 mil linhas, 21 atributos e 300 árvores: estimativa de 60 s para os 9 quantis no computador (4 threads, com outros testes rodando) e 35 s no mini PC (3 threads). Dois treinos iguais deram a mesma previsão em cada máquina; as máquinas não foram comparadas entre si
 - Com reajuste a cada 4 semanas (39 por rodada), são cerca de 39 min por rodada e 20 h para as 31, uma de cada vez. Falta somar a disputa de D-01 e as comparações. O plano precisa reduzir esse custo sem mudar D-09, por exemplo com reajuste menos frequente
 - AutoARIMA sem sazonalidade: média de 1,9 s para escolher a forma, em 8 municípios, e milésimos de segundo para atualizar. Dá cerca de 3 min por temporada para os 92, em um processo
