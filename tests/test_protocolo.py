@@ -97,3 +97,106 @@ def test_todos_os_commits_do_protocolo(tmp_path):
     origem = protocolo.proveniencia(raiz)
     assert origem["commits_protocolo"] == [segundo, primeiro]
     assert origem["commit_codigo"] == git(raiz, "rev-parse", "HEAD") != segundo
+
+
+VERSOES = {"lightgbm": "4.7.0", "statsforecast": "2.1.1", "pandas": "2.3.3", "numpy": "2.5.5"}
+
+
+@pytest.fixture
+def versoes(monkeypatch):
+    """Versões fingidas: a proveniência é testada sem depender do grupo modelos."""
+    instaladas = dict(VERSOES)
+    monkeypatch.setattr(protocolo.metadata, "version", instaladas.__getitem__)
+    return instaladas
+
+
+def repositorio_modelos(raiz, fim_de_linha=b"\n", com_regras=True):
+    repositorio(raiz, fim_de_linha)
+    (raiz / "previsao/atributos.py").write_bytes(fim_de_linha.join([b"A = 1", b""]))
+    (raiz / "previsao/prever.py").write_bytes(b"P = 1\n")
+    (raiz / "uv.lock").write_bytes(b"version = 1\n")
+    if com_regras:
+        linhas = [b"versao = 1", b"[bibliotecas]", *(f'{n} = "{v}"'.encode() for n, v in VERSOES.items()), b""]
+        (raiz / "modelos.toml").write_bytes(fim_de_linha.join(linhas))
+    commitar(raiz, "modelos")
+    return raiz
+
+
+def test_vigiados_das_referencias_nao_mudam():
+    assert protocolo.VIGIADOS == ("previsao", "protocolo.toml", "baixar.py", "municipios_rj.csv")
+
+
+def test_regras_dos_modelos():
+    regras = protocolo.carregar_modelos()
+    assert regras["versao"] == 1 and regras["doencas"]["treinadas"] == ["dengue"]
+    assert regras["bibliotecas"] == VERSOES
+    assert regras["veredito"]["por"] == "modelo"
+    assert set(regras["sementes"]["escolhido"]) == set(protocolo.carregar()["atraso"]["sementes"])
+
+
+@pytest.mark.parametrize("caminho", ["modelos.toml", "uv.lock"])
+def test_referencias_aceitam_arquivo_de_modelo_sujo(tmp_path, caminho):
+    raiz = repositorio_modelos(tmp_path)
+    (raiz / caminho).write_bytes(b"versao = 9\n")
+    assert protocolo.proveniencia(raiz)["commit_codigo"] == git(raiz, "rev-parse", "HEAD")
+
+
+def test_proveniencia_modelos_com_tudo_commitado(tmp_path, versoes):
+    raiz = repositorio_modelos(tmp_path)
+    origem = protocolo.proveniencia_modelos(raiz)
+    assert origem["commit_codigo"] == git(raiz, "rev-parse", "HEAD")
+    assert origem["commits_modelos"] == [origem["commit_codigo"]]
+    assert len(origem["sha256_modelos"]) == len(origem["sha256_vigiados"]) == 64
+    assert origem["bibliotecas"] == VERSOES
+    assert protocolo.proveniencia(raiz).items() <= origem.items()
+
+
+def test_proveniencia_modelos_recusa_regras_ausentes(tmp_path, versoes):
+    with pytest.raises(RuntimeError, match="ainda não foi commitado"):
+        protocolo.proveniencia_modelos(repositorio_modelos(tmp_path, com_regras=False))
+
+
+def test_proveniencia_modelos_recusa_regras_sem_commit(tmp_path, versoes):
+    raiz = repositorio_modelos(tmp_path, com_regras=False)
+    (raiz / "modelos.toml").write_bytes(b"versao = 1\n")
+    with pytest.raises(RuntimeError, match="modelos.toml"):
+        protocolo.proveniencia_modelos(raiz)
+
+
+@pytest.mark.parametrize("caminho", ["modelos.toml", "previsao/atributos.py", "uv.lock"])
+def test_proveniencia_modelos_recusa_arquivo_modificado(tmp_path, versoes, caminho):
+    raiz = repositorio_modelos(tmp_path)
+    (raiz / caminho).write_bytes(b"versao = 9\n")
+    with pytest.raises(RuntimeError, match=caminho):
+        protocolo.proveniencia_modelos(raiz)
+
+
+def test_proveniencia_modelos_aceita_o_que_o_lote_nao_importa(tmp_path, versoes):
+    raiz = repositorio_modelos(tmp_path)
+    (raiz / "previsao/prever.py").write_bytes(b"P = 2\n")
+    assert protocolo.proveniencia_modelos(raiz)["commits_modelos"]
+
+
+def test_proveniencia_modelos_recusa_outra_versao_instalada(tmp_path, versoes):
+    raiz = repositorio_modelos(tmp_path)
+    versoes["lightgbm"] = "4.6.0"
+    with pytest.raises(RuntimeError, match="4.6.0"):
+        protocolo.proveniencia_modelos(raiz)
+
+
+def test_sha256_vigiados_so_muda_com_arquivo_da_lista(tmp_path, versoes):
+    raiz = repositorio_modelos(tmp_path)
+    antes = protocolo.proveniencia_modelos(raiz)["sha256_vigiados"]
+    (raiz / "leia.md").write_bytes(b"documento\n")
+    commitar(raiz, "documento")
+    assert protocolo.proveniencia_modelos(raiz)["sha256_vigiados"] == antes
+    (raiz / "previsao/atributos.py").write_bytes(b"A = 2\n")
+    commitar(raiz, "codigo")
+    assert protocolo.proveniencia_modelos(raiz)["sha256_vigiados"] != antes
+
+
+def test_sha256_vigiados_ignora_o_fim_de_linha(tmp_path, versoes):
+    lf = protocolo.proveniencia_modelos(repositorio_modelos(tmp_path / "lf", b"\n"))
+    crlf = protocolo.proveniencia_modelos(repositorio_modelos(tmp_path / "crlf", b"\r\n"))
+    assert lf["sha256_vigiados"] == crlf["sha256_vigiados"]
+    assert lf["sha256_modelos"] == crlf["sha256_modelos"]
