@@ -188,8 +188,8 @@ Contagem em unidades, para o LightGBM, supondo que ele seja o escolhido nas trê
 | Recomendado: 8 semanas, 200 árvores, 25 s | 304 | 14,8 h |
 | AutoARIMA escolhido (LightGBM só com 3 sementes) | 220 | 10,7 h |
 | Configuração vencedora muda entre temporadas (aquecimento duplicado) | até cerca de 390 | até 19 h |
-| Plano B: reajuste a cada 13 semanas (4 ajustes) | 304 | 8,4 h |
-| Referência: 4 semanas, 300 árvores, 60 s | 304 | 66 h |
+| Plano B: reajuste a cada 13 semanas (5 ajustes) | 304 | 10,6 h |
+| Referência: 4 semanas (14 ajustes), 300 árvores, 60 s | 304 | 71 h |
 
 AutoARIMA com a mesma estrutura: até 304 x 3,5 min = 18 h em um processo (calculado), ou 4 a 6 h com 6 processos (suposição de ganho 3 a 4x; o tempo com clima e Fourier não foi medido nos dados reais).
 
