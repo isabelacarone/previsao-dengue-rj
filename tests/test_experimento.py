@@ -852,3 +852,110 @@ def test_quantis_uma_linha_por_nota_e_o_wis_confere(pontuado):
     erros = list(csv.DictReader((pasta / "erros-usados.csv").read_text(encoding="utf-8").splitlines()))
     assert erros and set(erros[0]) == {"unidade", "data", "primeira", "ultima", "h", "faixa", "erros"}
     assert all(e["ultima"] < e["data"] for e in erros if e["ultima"])
+
+
+# --- tabelas e ensaio de ponta a ponta
+
+M = ["WIS em log", "WIS em casos", "WIS relativo em log", "WIS relativo em casos", "cobertura 50% (%)",
+     "cobertura 90% (%)"]
+C = ["cobertura 50% antes", "cobertura 50% depois", "cobertura 90% antes", "cobertura 90% depois",
+     "largura 90% antes", "largura 90% depois"]
+
+
+@pytest.mark.parametrize("pares, esperado", [
+    ([(1, 2), (1, 2), (1, 2)], "ajuda"),
+    ([(1, 2), (1, 2), (3, 2)], "inconclusivo"),
+    ([(1, 2), (3, 2), (3, 2)], "inconclusivo"),
+    ([(3, 2), (3, 2), (3, 2)], "não ajudou"),
+    ([(2, 2), (2, 2), (2, 2)], "não ajudou"),  # empate não é queda
+    ([(1, 2), (1, 2), (2, 2)], "inconclusivo"),
+])
+def test_veredito(pares, esperado):
+    assert relatorio_modelos.veredito(pares) == esperado
+
+
+def test_limite_otimista_fora_da_disputa_e_do_veredito(ensaio, tmp_path):
+    dados, raiz = copiar(ensaio[:2], tmp_path)
+    r = pontuar(dados, raiz)
+    modelos = r["regras"]
+    assert {c["tratamento"] for c in experimento.candidatos(modelos)} == {"nao", "central"}
+
+    def quais(somas):
+        return relatorio_modelos.vereditos(somas, r["escolhas"], modelos, "central", [1, 2, 3, 4])
+
+    antes = quais(r["somas"])
+    assert [(v["fator"], v["modelo"]) for v in antes] == [
+        ("atraso", "LightGBM"), ("atraso", "AutoARIMA"), ("clima", "LightGBM"), ("clima", "AutoARIMA")]
+    otimistas = [k for k in r["somas"] if isinstance(k[0], Unidade) and k[0].tratamento == "otimista"]
+    assert otimistas
+    for chave in otimistas:
+        r["somas"][chave] = [v * 1000 for v in r["somas"][chave]]
+    assert quais(r["somas"]) == antes
+
+    por_escolhido = modelos | {"veredito": {"por": "escolhido"}}
+    assert [v["modelo"] for v in relatorio_modelos.vereditos(
+        r["somas"], r["escolhas"], por_escolhido, "central", [1, 2, 3, 4])] == ["modelo escolhido"] * 2
+
+
+@pytest.fixture(scope="module")
+def completo(ensaio, tmp_path_factory):
+    """O lote com o relatório de verdade, sobre as unidades já prontas do ensaio."""
+    dados, raiz = copiar(ensaio[:2], tmp_path_factory.mktemp("completo"))
+    assert experimento.lote(dados, 1, raiz=raiz, temporadas=[DISPUTADA]) == 0
+    return dados, raiz, ensaio[2]
+
+
+def test_ensaio_gera_tudo_e_nao_toca_nas_referencias(completo, capsys):
+    dados, raiz, antes = completo
+    assert all((dados / "derivados/modelos" / n).is_file() for n in experimento.SAIDAS)
+    assert sha256_de(dados, REFERENCIAS) == antes
+    assert experimento.conferir(dados, raiz=raiz, temporadas=[DISPUTADA]) == 0
+
+    # com as mesmas sementes, as referências saem aqui com os números de passado.csv
+    def ler(caminho):
+        return list(csv.DictReader((dados / caminho).read_text(encoding="utf-8").splitlines()))
+
+    chaves = ("referencia", "h", "temporada", "cenario", "capital")
+    passado = {tuple(l[c] for c in chaves): l for l in ler("derivados/avaliacao/passado.csv")}
+    tabelas = [l for l in ler("derivados/modelos/modelos.csv") if l["secao"] == "2" and "(" not in l["quem"]
+               and l["quem"] not in experimento.MODELOS]
+    assert len(tabelas) == len(passado) > 0
+    for l in tabelas:
+        oficial = passado[tuple(l["quem" if c == "referencia" else c] for c in chaves)]
+        for metrica in ("wis_log", "wis", "rel_log", "rel", "cobre50", "cobre90"):
+            assert float(l[metrica]) == pytest.approx(float(oficial[metrica]), abs=2e-6)
+
+
+def cabecalhos(texto):
+    """{número da seção: [cabeçalho de cada tabela, na ordem]}."""
+    saida, secao = {}, None
+    linhas = texto.splitlines()
+    for i, linha in enumerate(linhas):
+        if achou := re.match(r"## (\d(?:\.\d)?)\. ", linha):
+            secao = achou[1]
+            saida[secao] = []
+        elif secao and linha.startswith("| --- "):
+            saida[secao].append([c.strip() for c in linhas[i - 1].strip("| ").split("|")])
+    return saida
+
+
+def test_cada_secao_tem_as_colunas_de_metrica(completo):
+    texto = (completo[0] / "derivados/modelos/modelos.md").read_text(encoding="utf-8")
+    tabelas = cabecalhos(texto)
+    assert list(tabelas) == ["1", "2", "3", "4", "5", "5.1", "6", "7"]
+    principal_ = ["temporada", "h", "modelo ou referência", "cenário", *M]
+    assert tabelas["1"] == tabelas["2"] == [principal_, principal_]  # com e sem a capital
+    atraso = ["temporada", "h", "modelo", "tratamento", "cenário", *M]
+    assert tabelas["3"][:2] == [atraso, atraso]
+    assert tabelas["3"][2] == ["modelo", "temporada", "WIS em log com tratamento", "WIS em log sem tratamento",
+                               "caiu"]
+    clima = ["temporada", "h", "modelo", "clima", "cenário", *M]
+    assert tabelas["4"][:2] == [clima, clima]
+    cobertura = ["temporada", "h", "modelo", "cenário", *C]
+    assert tabelas["5"] == [cobertura, cobertura]
+    nivel = ["temporada", "h", "modelo", "nível recente", *C]
+    assert tabelas["5.1"] == [nivel, nivel]
+
+    assert "limite otimista" in texto and "acerta a curva usada na simulação" in texto
+    assert "revisado (otimista)" in texto and "**" in texto and "—" not in texto
+    assert "Correções de defeito depois do primeiro resultado: nenhuma." in texto
