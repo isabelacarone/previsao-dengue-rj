@@ -931,18 +931,24 @@ def ler_gz(caminho):
         return list(csv.DictReader(f))
 
 
+# a temporada do ensaio tem 53 semanas e um buraco no histórico do Rio, duas semanas depois do Natal
+ENSAIO = "2025-26"
+BURACO = date(2025, 12, 21)  # domingo da semana sem linha
+SE_53 = date(2026, 1, 3)  # sábado da SE 53 de 2025
+
+
 @pytest.fixture(scope="module")
 def ensaio(tmp_path_factory):
     """avaliar.passado e depois o lote inteiro, com duas sementes e uma temporada de teste."""
-    dados, raiz = preparar(tmp_path_factory.mktemp("ensaio"))
+    dados, raiz = preparar(tmp_path_factory.mktemp("ensaio"), faltando=[BURACO])
     for nome, antes, depois in (("protocolo.toml", r"(?m)^sementes = .*$", "sementes = [0, 1]"),
                                 ("modelos.toml", r"(?m)^minimo = .*$", "minimo = 5")):
         (raiz / nome).write_text(re.sub(antes, depois, (raiz / nome).read_text(encoding="utf-8")), encoding="utf-8")
     commitar(raiz, "regras do ensaio")
-    assert avaliar.passado(dados, temporadas=[DISPUTADA], processos=1, raiz=raiz) == 0
+    assert avaliar.passado(dados, temporadas=[ENSAIO], processos=1, raiz=raiz) == 0
     antes = sha256_de(dados, REFERENCIAS)
     # o relatório do lote é trocado pelo de mentira; o de verdade é chamado pelos testes
-    assert experimento.lote(dados, 4, raiz=raiz, temporadas=[DISPUTADA], relatar=falso_relatar([])) == 0
+    assert experimento.lote(dados, 4, raiz=raiz, temporadas=[ENSAIO], relatar=falso_relatar([])) == 0
     return dados, raiz, antes
 
 
@@ -963,7 +969,7 @@ def test_caso_das_referencias_sem_previsao_para(ensaio, tmp_path):
                                                  "erros-usados.csv")]
     antes = sha256_de(dados, saidas)
     with gzip.open(dados / REFERENCIAS[0], "at", encoding="utf-8", newline="") as f:
-        f.write(f"ultima_semana,central,0,{RIO},{DISPUTADA},2030-01-05,1,1,1,1,1\n")
+        f.write(f"ultima_semana,central,0,{RIO},{ENSAIO},2030-01-05,1,1,1,1,1\n")
     with pytest.raises(RuntimeError, match="sem previsão"):
         pontuar(dados, raiz)
     assert sha256_de(dados, saidas) == antes
@@ -986,7 +992,7 @@ def test_quantis_uma_linha_por_nota_e_o_wis_confere(pontuado):
     chaves = ("modelo", "config", "cenario", "semente", "geocodigo", "temporada", "h", "sabado_alvo")
     assert len(notas) == len({tuple(n[c] for c in chaves) for n in notas}) == len(quantis) > 0
     assert [[n[c] for c in chaves] for n in notas] == [[q[c] for c in chaves] for q in quantis]
-    assert {n["temporada"] for n in notas} == {DISPUTADA}
+    assert {n["temporada"] for n in notas} == {ENSAIO}
     assert {n["modelo"] for n in notas} == {"lightgbm", "autoarima"}
 
     a, mudou = Arquivo(dados, raiz=raiz), False
@@ -1059,7 +1065,7 @@ def test_limite_otimista_fora_da_disputa_e_do_veredito(ensaio, tmp_path):
 def completo(ensaio, tmp_path_factory):
     """O lote com o relatório de verdade, sobre as unidades já prontas do ensaio."""
     dados, raiz = copiar(ensaio[:2], tmp_path_factory.mktemp("completo"))
-    assert experimento.lote(dados, 1, raiz=raiz, temporadas=[DISPUTADA]) == 0
+    assert experimento.lote(dados, 1, raiz=raiz, temporadas=[ENSAIO]) == 0
     return dados, raiz, ensaio[2]
 
 
@@ -1067,7 +1073,7 @@ def test_ensaio_gera_tudo_e_nao_toca_nas_referencias(completo, capsys):
     dados, raiz, antes = completo
     assert all((dados / "derivados/modelos" / n).is_file() for n in experimento.SAIDAS)
     assert sha256_de(dados, REFERENCIAS) == antes
-    assert experimento.conferir(dados, raiz=raiz, temporadas=[DISPUTADA]) == 0
+    assert experimento.conferir(dados, raiz=raiz, temporadas=[ENSAIO]) == 0
 
     # com as mesmas sementes, as referências saem aqui com os números de passado.csv
     def ler(caminho):
@@ -1119,6 +1125,19 @@ def cabecalhos(texto):
         elif secao and linha.startswith("| --- "):
             saida[secao].append([c.strip() for c in linhas[i - 1].strip("| ").split("|")])
     return saida
+
+
+def test_ensaio_atravessa_a_se_53_e_a_semana_sem_linha(completo):
+    dados = completo[0]
+    notas = ler_gz(dados / "derivados/modelos/notas-modelos.csv.gz")
+    for geo in GEOS:
+        alvos = {n["sabado_alvo"] for n in notas if n["geocodigo"] == str(geo)}
+        assert str(SE_53) in alvos
+        # sem total não há nota, e só o Rio tem o buraco
+        assert (str(BURACO + experimento.SEIS) in alvos) == (geo != RIO)
+    assert {n["sabado_alvo"] for n in notas if n["modelo"] == "autoarima"} == {
+        n["sabado_alvo"] for n in notas if n["modelo"] == "lightgbm"}
+    assert len(unidades.datas([ENSAIO], [1])) == 53
 
 
 def test_cada_secao_tem_as_colunas_de_metrica(completo):
