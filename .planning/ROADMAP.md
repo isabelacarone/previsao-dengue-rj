@@ -133,7 +133,7 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [x] 03-04-PLAN.md — Notas, tabelas e ensaio de ponta a ponta
-- [ ] 03-05-PLAN.md — Previsão real do modelo
+- [x] 03-05-PLAN.md — Previsão real do modelo
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -183,5 +183,5 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 7/7 | In Progress|  |
-| 3. Modelos com intervalo de incerteza | 4/9 | In Progress|  |
+| 3. Modelos com intervalo de incerteza | 5/9 | In Progress|  |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
