@@ -142,7 +142,7 @@ def test_o_que_e_posterior_a_data_nao_muda_a_previsao(tmp_path):
 
 @pytest.mark.parametrize("estrago", ["sem_selecao", "ilegivel", "sem_2026_27", "outras_regras", "outro_codigo"])
 @pytest.mark.parametrize("ensaio", [False, True])
-def test_sem_modelo_congelado_nada_e_gravado(base, estrago, ensaio):
+def test_sem_modelo_congelado_nao_ha_csv_e_fora_do_ensaio_fica_a_tentativa(base, estrago, ensaio):
     dados, raiz = base
     if estrago != "sem_selecao":
         trocas = {"sem_2026_27": {"temporadas": {"2025-26": {"escolhido": LGBM}}},
@@ -152,14 +152,25 @@ def test_sem_modelo_congelado_nada_e_gravado(base, estrago, ensaio):
         if estrago == "ilegivel":
             caminho.write_bytes(b"{")
     assert rodar(dados, raiz, ensaio=ensaio) == 7
-    assert not (dados / "previsoes").exists()
+    if ensaio:
+        assert not (dados / "previsoes").exists()
+    else:
+        tentativa_registrada(dados, "não há modelo congelado para 2026-27")
 
 
-def test_depois_da_temporada_escolhida_nada_e_gravado(base, capsys):
+def tentativa_registrada(dados, trecho):
+    pasta = pasta_do_modelo(dados)
+    assert list(conteudo(pasta)) == ["tentativas.jsonl"]
+    linha = json.loads((pasta / "tentativas.jsonl").read_text(encoding="utf-8"))
+    assert trecho in linha["motivo"] and linha["data"]
+
+
+def test_depois_da_temporada_escolhida_nao_ha_csv(base, capsys):
     dados, raiz = base
     congelar(dados, raiz)
     assert rodar(dados, raiz, datetime(2027, 11, 2, 14, 0)) == 7
-    assert TEMPORADA in capsys.readouterr().out and not (dados / "previsoes").exists()
+    assert TEMPORADA in capsys.readouterr().out
+    tentativa_registrada(dados, "nenhum alvo é de 2026-27")
 
 
 def test_doenca_sem_modelo(base, capsys):

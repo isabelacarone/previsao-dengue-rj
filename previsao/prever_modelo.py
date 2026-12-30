@@ -15,7 +15,11 @@ previsão. Fora da terça, ele prevê a terça do mesmo sábado de referência.
 
 Códigos de saída: os de previsao.prever (0, 1, 3, 4 e 5), 6 não há modelo treinado para a doença e 7 não há
 modelo congelado: falta selecao.json com a escolha da temporada, feita com as regras e o código de agora, ou
-nenhum alvo da data é dessa temporada. Com 6 e 7 nada é gravado.
+nenhum alvo da data é dessa temporada. Com 6 nada é gravado. Com 7 não há CSV, mas fora do ensaio o motivo vai
+para tentativas.jsonl: na tarefa agendada ninguém vê o código de saída.
+
+A escolha só vale para o código, as bibliotecas e as regras com que foi feita. Atualizar o clone que roda a
+previsão pede uma selecao.json do mesmo código.
 """
 import argparse
 import csv
@@ -109,11 +113,15 @@ def rodar(dados=RAIZ / "dados", copias=None, doenca="dengue", agora=None, ensaio
         return SEM_COMMIT
     alvo = modelos["previsao_real"]["temporada"]
     escolha = _escolhido(dados, registro, alvo)
+    motivo = None
     if escolha is None:
-        print(f"não há modelo congelado para {alvo} com as regras e o código de agora; nada gravado")
-        return NAO_CONGELADO
-    if alvo not in {temporada(sabado_ref(t) + h * SEMANA - SEIS) for h in protocolo_["horizonte"]["horizontes"]}:
-        print(f"{t}: nenhum alvo é de {alvo}, a temporada da escolha; nada gravado")
+        motivo = f"não há modelo congelado para {alvo} com as regras e o código de agora"
+    elif alvo not in {temporada(sabado_ref(t) + h * SEMANA - SEIS) for h in protocolo_["horizonte"]["horizontes"]}:
+        motivo = f"{t}: nenhum alvo é de {alvo}, a temporada da escolha"
+    if motivo:
+        print(f"{motivo}; nada gravado")
+        if not ensaio:
+            _tentativa(destino, agora, motivo)
         return NAO_CONGELADO
     try:
         inicio = time.monotonic()
