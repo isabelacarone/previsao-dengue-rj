@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Fase 3: 9 planos prontos para executar; fase 2 aguarda as terças de janeiro"
-last_updated: "2026-12-30T17:24:36.778Z"
-last_activity: 2026-12-30 -- Phase 03 execution started
+stopped_at: "Fase 3: plano 03-01 concluído; fase 2 aguarda as terças de janeiro"
+last_updated: "2026-12-30T17:38:43.970Z"
+last_activity: 2026-12-30
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 21
-  completed_plans: 12
+  completed_plans: 13
   percent: 25
 ---
 
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
-Plan: 1 of 9
+Plan: 2 of 9
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2026-12-30 -- Phase 03 execution started
+Last activity: 2026-12-30 -- Plano 03-01 concluído; próximo: 03-02
 
-Progress: [██████████] 100% dos planos já escritos
+Progress: [██████░░░░] 62%
 
 ## Performance Metrics
 
@@ -57,6 +57,7 @@ Progress: [██████████] 100% dos planos já escritos
 | Phase 02 P03 | 7min | 2 tasks | 5 files |
 | Phase 02 P04 | 35min | 2 tasks | 7 files |
 | Phase 02 P06 | 25min | 2 tasks | 5 files |
+| Phase 03 P01 | 15min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -77,6 +78,8 @@ Recent decisions affecting current work:
 - [Phase 02-06]: Previsão que não confere com o registro fica sem nota no teste real; commit só de documento não descarta a rodada do passado
 
 - [Phase 03, planejamento]: Lista vigiada própria dos modelos, para uma mudança neles não travar as referências (D-11); a trava de D-08 arma antes da disputa, que já calcula erro em temporadas de teste
+- [Phase 03-01]: LightGBM 4.7.0 aceito com o CVE-2026-92786; nunca carregar modelo de arquivo nem calcular SHAP
+- [Phase 03-01]: Lote no notebook; começa sem nova pergunta se o ensaio de tempo projetar fim até 2027-01-03
 
 ### Pending Todos
 
@@ -100,6 +103,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T02:35:17.702Z
-Stopped at: Fase 3: 9 planos prontos para executar; fase 2 aguarda as terças de janeiro
-Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-01-PLAN.md
+Last session: 2026-12-30T17:38:33.081Z
+Stopped at: Fase 3: plano 03-01 concluído (modelos.toml sem commit); fase 2 aguarda as terças de janeiro
+Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-02-PLAN.md

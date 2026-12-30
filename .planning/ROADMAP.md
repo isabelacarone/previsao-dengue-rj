@@ -120,7 +120,7 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 03-01-PLAN.md — Pacotes, regras dos modelos, atributos e LightGBM
+- [x] 03-01-PLAN.md — Pacotes, regras dos modelos, atributos e LightGBM
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -183,5 +183,5 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 7/7 | In Progress|  |
-| 3. Modelos com intervalo de incerteza | 0/9 | Not started | - |
+| 3. Modelos com intervalo de incerteza | 1/9 | In Progress|  |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
