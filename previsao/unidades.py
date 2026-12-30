@@ -274,11 +274,13 @@ def ler_unidade(u: Unidade, dados) -> list[dict]:
     return saida
 
 
-def calibrar_unidade(u: Unidade, anterior: Unidade | None, a: Arquivo, dados, regras) -> tuple[list, list]:
+def calibrar_unidade(u: Unidade, anterior: Unidade | None, a: Arquivo, dados, regras,
+                     vistos=None) -> tuple[list, list]:
     """(linhas de u com os quantis calibrados, um registro de calibrar por data), na ordem de ler_unidade.
 
     Os erros vêm da própria unidade e de anterior, a mesma configuração na temporada anterior. a é qualquer
-    Arquivo dos mesmos dados; o cenário e a semente usados são os da unidade.
+    Arquivo dos mesmos dados; o cenário e a semente usados são os da unidade. vistos é um dict que o chamador
+    guarda entre unidades dos mesmos dados, para não refazer o observado de cada cenário e semente.
     """
     a = a.com(u.cenario, u.semente)
     atuais = ler_unidade(u, dados)
@@ -286,9 +288,11 @@ def calibrar_unidade(u: Unidade, anterior: Unidade | None, a: Arquivo, dados, re
     por_data = {}
     for linha in atuais:
         por_data.setdefault(linha["sabado_ref"], []).append(linha)
+    do_sorteio = None if vistos is None else vistos.setdefault((u.cenario, u.semente), {})
+    preparadas = calibrar.Calibrador(passadas, a, regras, do_sorteio)
     saida, registros = [], []
     for sabado, linhas in por_data.items():
-        novas, registro = calibrar.calibrar(passadas, linhas, a, sabado + TERCA, regras)
+        novas, registro = preparadas.calibrar(linhas, sabado + TERCA)
         saida += novas
         registros.append(registro)
     return saida, registros

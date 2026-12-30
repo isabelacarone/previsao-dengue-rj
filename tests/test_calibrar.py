@@ -1,13 +1,18 @@
 """Calibração dos intervalos (D-13): o que alarga, o que estreita e quais erros entram. Dado sintético."""
 import copy
+import random
+from bisect import bisect_left
 from datetime import date, timedelta
+from math import ceil, expm1, log1p
 
 import pytest
 from sintetico import ANGRA, RIO, montar
 
-from previsao import calibrar, protocolo
+from previsao import calibrar, protocolo, unidades
 from previsao.arquivo import Arquivo, sabado_ref
 from previsao.calendario import SEMANA
+from previsao.referencias import TERCA, Referencias
+from previsao.unidades import Unidade
 
 T = date(2025, 3, 4)  # terça
 DOMINGO = date(2025, 3, 2)  # o alvo mais novo de terça ainda não completou a idade 10
@@ -138,3 +143,114 @@ def test_sem_erro_nenhum_e_sem_mudar_a_entrada(base):
     saida, _ = calibradas(base, antigas, novas)
     assert (antigas, novas) == copias and saida != novas
     assert set(saida[0]) == set(novas[0])
+
+
+# --- o caminho do lote: várias datas sobre uma preparação só
+
+
+def data_a_data(linhas_passadas, linhas_de_t, a, t, regras):
+    """A calibração como era antes do Calibrador, para uma data: tudo refeito das linhas passadas."""
+    r = regras["calibracao"]
+
+    def grupo(linha):
+        return linha["h"], bisect_left(r["grupos_nivel"], linha["nivel_recente"])
+
+    referencias, limite, vistos, elegiveis = Referencias(a), calibrar.limite_de_erro(t), {}, []
+    for l in linhas_passadas:
+        if l["sabado_alvo"] <= limite:
+            chave = (l["geocodigo"], l["sabado_alvo"])
+            if chave not in vistos:
+                vistos[chave] = referencias.observado(chave[0], chave[1] - SEIS)
+            if vistos[chave] is not None:
+                elegiveis.append((l, vistos[chave]))
+    semanas = set(sorted({l["sabado_alvo"] for l, _ in elegiveis})[-r["janela_semanas"]:])
+    elegiveis = [(l, y) for l, y in elegiveis if l["sabado_alvo"] in semanas]
+
+    amostras = {grupo(l): [] for l in linhas_de_t}
+    for l, y in elegiveis:
+        amostras.setdefault(grupo(l), []).append((l["quantis"], log1p(y)))
+    ajustes = {}
+    for chave, amostra in amostras.items():
+        n = len(amostra)
+        if n < r["minimo"] or not n:
+            continue
+        for cobertura in r["coberturas"]:
+            baixo, alto = calibrar._indices(cobertura)
+            erros = sorted(max(log1p(q[baixo]) - y, y - log1p(q[alto])) for q, y in amostra)
+            ajustes[chave, cobertura] = erros[min(ceil(round((n + 1) * cobertura, 6)), n) - 1]
+    saida = []
+    for l in linhas_de_t:
+        q = list(l["quantis"])
+        mediana = log1p(q[calibrar.MEDIANA])
+        for cobertura in r["coberturas"]:
+            if ajuste := ajustes.get((grupo(l), cobertura), 0):
+                baixo, alto = calibrar._indices(cobertura)
+                q[baixo] = min(log1p(l["quantis"][baixo]) - ajuste, mediana)
+                q[alto] = max(log1p(l["quantis"][alto]) + ajuste, mediana)
+                q[baixo], q[alto] = (round(max(expm1(v), 0.0), 6) for v in (q[baixo], q[alto]))
+        saida.append(l | {"quantis": sorted(q)})
+    dias = [l["sabado_alvo"] for l, _ in elegiveis]
+    return saida, {"data": t, "primeira": min(dias, default=None), "ultima": max(dias, default=None),
+                   "erros": {chave: len(amostra) for chave, amostra in sorted(amostras.items())}}
+
+
+def unidade_sintetica(sabados, semente):
+    """Linhas de uma unidade, na ordem das datas: dois municípios, h de 1 a 4 e níveis das três faixas."""
+    rnd = random.Random(semente)
+    return [linha(geo, h, s + h * SEMANA, sorted(round(rnd.uniform(0, 300), 6) for _ in range(9)),
+                  rnd.choice([0, 5.0, 40.0]))
+            for s in sabados for geo in (RIO, ANGRA) for h in (1, 2, 3, 4)]
+
+
+@pytest.mark.parametrize("com_anterior", [True, False], ids=["com_anterior", "sem_temporada_anterior"])
+def test_a_unidade_inteira_sai_igual_a_calibrar_data_a_data(tmp_path, monkeypatch, com_anterior):
+    # uma semana sem observado, janela que corta, grupos abaixo do mínimo no começo e acima no fim
+    buraco = date(2024, 8, 17)
+    dados, raiz = montar(tmp_path, faltando=[buraco - SEIS])
+    a = Arquivo(dados, raiz=raiz)
+    regras = com_minimo(protocolo.carregar_modelos(raiz), 12)
+    regras["calibracao"]["janela_semanas"] = 20
+    anteriores = unidade_sintetica([date(2023, 10, 7) + k * SEMANA for k in range(52)], 1)
+    atuais = unidade_sintetica([date(2024, 10, 5) + k * SEMANA for k in range(45)], 2)
+    anterior, u = (Unidade("lightgbm", "pequeno", False, "central", "central", 0, t) for t in ("2023-24", "2024-25"))
+    monkeypatch.setattr(unidades, "ler_unidade", lambda qual, dados: atuais if qual == u else anteriores)
+    passadas = (anteriores if com_anterior else []) + atuais
+
+    linhas, registros = [], []
+    for sabado in sorted({l["sabado_ref"] for l in atuais}):
+        do_dia = [l for l in atuais if l["sabado_ref"] == sabado]
+        novas, registro = data_a_data(passadas, do_dia, a, sabado + TERCA, regras)
+        linhas += novas
+        registros.append(registro)
+    vistos = {}
+    for _ in range(2):  # a segunda volta usa o observado guardado
+        saida = unidades.calibrar_unidade(u, anterior if com_anterior else None, a, dados, regras, vistos)
+        assert repr(saida) == repr((linhas, registros))
+    assert not com_anterior or vistos["central", 0][RIO, buraco] is None
+
+    contagens = [n for r in registros for n in r["erros"].values()]
+    assert min(contagens) < 12 <= max(contagens)
+    assert linhas != atuais
+    janelas = [(r["ultima"] - r["primeira"]).days // 7 + 1 for r in registros if r["ultima"]]
+    assert max(janelas) >= 20  # a janela chegou a encher e cortar o mais antigo
+
+
+def test_datas_fora_de_ordem_dao_o_mesmo(base):
+    a, regras = base
+    regras = com_minimo(regras, 20)
+    antigas = passadas(ESTREITO, semanas=90)
+    preparadas = calibrar.Calibrador(antigas, a, regras)
+    for t in (T, T - 20 * SEMANA, T - 5 * SEMANA, DOMINGO):
+        assert preparadas.calibrar(atual(t), t) == data_a_data(antigas, atual(t), a, t, regras)
+
+
+def test_o_observado_posterior_ao_limite_nem_e_lido(base, monkeypatch):
+    a, regras = base
+    lidos, original = [], calibrar.Referencias.observado
+    monkeypatch.setattr(calibrar.Referencias, "observado",
+                        lambda self, geo, domingo: lidos.append(domingo + SEIS) or original(self, geo, domingo))
+    preparadas = calibrar.Calibrador(passadas(ESTREITO, semanas=90), a, regras)
+    for t in (T - 8 * SEMANA, T):
+        preparadas.calibrar(atual(t), t)
+        assert lidos and max(lidos) <= calibrar.limite_de_erro(t)
+    assert len(lidos) == len(set(lidos))

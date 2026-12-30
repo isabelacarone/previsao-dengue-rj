@@ -119,13 +119,14 @@ def disputar(dados, raiz, modelos, disputadas) -> dict:
     cenario, sementes = modelos["disputa"]["cenario"], modelos["sementes"]["disputa"]
     disponiveis = temporadas_de_disputa(modelos, disputadas)
     referencias = {s: Referencias(a.com(cenario, s)) for s in sementes}
-    calibradas = {}
+    calibradas, vistos = {}, {}
 
     def linhas_de(u):
         if u not in calibradas:
             antes = temporada_antes(u.temporada)
             anterior = Unidade(u.modelo, u.tamanho_ou_k, u.clima, u.tratamento, u.cenario, u.semente, antes)
-            linhas, _ = unidades.calibrar_unidade(u, anterior if antes in disponiveis else None, a, dados, modelos)
+            linhas, _ = unidades.calibrar_unidade(u, anterior if antes in disponiveis else None, a, dados, modelos,
+                                                  vistos)
             calibradas[u] = [((l["geocodigo"], l["sabado_alvo"], l["h"]), l["quantis"]) for l in linhas]
         return calibradas[u]
 

@@ -101,7 +101,7 @@ def pontuar(dados, raiz, proveniencia) -> dict:
     capital, grupos = a.protocolo["metricas"]["capital"], regras["calibracao"]["grupos_nivel"]
     _conferir_passado(dados, proveniencia)
     casos, somas = _ler_referencias(dados, set(escolhas), capital)
-    fontes, reservas = {}, {}
+    fontes, reservas, vistos = {}, {}, {}
 
     saidas = [pasta / n for n in ("notas-modelos.csv.gz", "quantis-modelos.csv.gz", "erros-usados.csv")]
     # nada é trocado se alguma unidade ou algum caso faltar
@@ -125,7 +125,7 @@ def pontuar(dados, raiz, proveniencia) -> dict:
                     if unidade == u and u.modelo == "autoarima":
                         reservas[unidade] = feito["reservas"]
                 brutas = unidades.ler_unidade(u, dados)
-                calibradas, registros = unidades.calibrar_unidade(u, anterior, a, dados, regras)
+                calibradas, registros = unidades.calibrar_unidade(u, anterior, a, dados, regras, vistos)
                 for r in registros:
                     erros.writerows([u.chave, r["data"], r["primeira"], r["ultima"], h, faixa, n]
                                     for (h, faixa), n in r["erros"].items())

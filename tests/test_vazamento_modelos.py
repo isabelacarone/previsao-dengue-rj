@@ -13,7 +13,7 @@ from previsao.calendario import SEMANA
 
 pytest.importorskip("lightgbm")
 pytest.importorskip("statsforecast")
-from previsao import calibrar, modelo_arima, modelo_lgbm
+from previsao import calibrar, modelo_arima, modelo_lgbm, unidades
 
 T = date(2025, 3, 4)
 
@@ -171,3 +171,33 @@ def test_controle_positivo_calibrar_com_o_total_do_futuro_e_acusado(pastas, monk
     with pytest.raises(AssertionError) as erro:
         verificar_sem_vazamento(calibrados(modelo), montagem(pastas, "central"), T)
     assert "não mudou nada" not in str(erro.value)  # a falha é a comparação, e não a falta de ajuste
+
+
+def pelo_lote(montado, t, monkeypatch, tmp_path):
+    """unidades.calibrar_unidade, o caminho do lote: várias datas, até t, sobre uma preparação só."""
+    a, _, regras = montado
+    regras = copy.deepcopy(regras)
+    regras["calibracao"]["minimo"] = 5
+    passadas, de_t = brutas(montado, t, "lightgbm")
+    antigas = [l for l in passadas if l["sabado_ref"] < sabado_ref(t) - 15 * SEMANA]
+    atuais = [l for l in passadas if l["sabado_ref"] >= sabado_ref(t) - 15 * SEMANA] + de_t
+    anterior, u = (unidades.Unidade("lightgbm", "pequeno", False, "central", a.cenario, 0, s)
+                   for s in ("2023-24", "2024-25"))
+    monkeypatch.setattr(unidades, "ler_unidade", lambda qual, dados: atuais if qual == u else antigas)
+    saida, registros = unidades.calibrar_unidade(u, anterior, a, tmp_path, regras, {})
+    assert [l["quantis"] for l in saida] != [l["quantis"] for l in atuais], "a calibração não mudou nada"
+    return repr([l["quantis"] for l in saida]), repr(registros)
+
+
+@pytest.mark.parametrize("cenario", CENARIOS)
+def test_o_que_e_posterior_nao_muda_a_calibracao_do_lote(pastas, monkeypatch, tmp_path, cenario):
+    verificar_sem_vazamento(lambda m, t: pelo_lote(m, t, monkeypatch, tmp_path), montagem(pastas, cenario), T)
+
+
+def test_controle_positivo_calibracao_do_lote_com_o_total_do_futuro(pastas, monkeypatch, tmp_path):
+    monkeypatch.setattr(calibrar, "limite_de_erro", lambda t: sabado_ref(t) + 4 * SEMANA)
+    monkeypatch.setattr(calibrar.Referencias, "observado",
+                        lambda self, geo, domingo: self.arquivo.total(geo, domingo))
+    with pytest.raises(AssertionError) as erro:
+        verificar_sem_vazamento(lambda m, t: pelo_lote(m, t, monkeypatch, tmp_path), montagem(pastas, "central"), T)
+    assert "não mudou nada" not in str(erro.value)
