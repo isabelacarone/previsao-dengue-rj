@@ -74,6 +74,26 @@ def _conferir_passado(dados, proveniencia):
         raise RuntimeError("as notas das referências são de outro protocolo.toml; rodar previsao.avaliar passado")
 
 
+def falta_para_relatar(dados, raiz, proveniencia) -> list[str]:
+    """O que faria o relatório falhar no fim do lote. Das notas das referências só confere se existem."""
+    dados, frases = Path(dados), []
+    try:
+        _conferir_passado(dados, proveniencia)
+    except (OSError, ValueError, KeyError, TypeError):
+        frases.append("falta derivados/avaliacao/passado.json legível; rodar previsao.avaliar passado")
+    except RuntimeError as e:
+        frases.append(str(e))
+    if not (dados / "previsoes/retrospectiva/notas.csv.gz").is_file():
+        frases.append("falta previsoes/retrospectiva/notas.csv.gz; rodar previsao.avaliar passado")
+    try:
+        for i, correcao in enumerate(_correcoes(raiz), 1):
+            if faltam := [c for c in ("commit", "data", "defeito", "arquivos") if not correcao.get(c)]:
+                frases.append(f"correcoes.toml, correção {i}: falta {', '.join(faltam)}")
+    except (OSError, ValueError, TypeError, AttributeError):
+        frases.append("correcoes.toml ilegível")
+    return frases
+
+
 def _ler_referencias(dados, temporadas, capital):
     """(casos, somas) das notas das referências, sem escrever nelas.
 

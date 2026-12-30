@@ -349,6 +349,13 @@ def _processos():
 
 def _lote(dados, processos, raiz, modelos, temporadas, conferir, relatar, executar):
     registro = _proveniencia(conferir)
+    if relatar is None:
+        from previsao import relatorio_modelos
+
+        # o relatório é o último passo: o que o faria falhar aparece antes de um dia de contas
+        if frases := relatorio_modelos.falta_para_relatar(dados, raiz, registro):
+            raise Recusa("; ".join(frases))
+        relatar = relatorio_modelos.relatar
     _conferir_trava(dados, raiz, registro)
     regras = protocolo.carregar(raiz)
     disputadas = temporadas or temporadas_disputadas(regras, modelos)
@@ -379,10 +386,6 @@ def _lote(dados, processos, raiz, modelos, temporadas, conferir, relatar, execut
         unidades.gravar_json(pasta_saidas(dados) / "selecao.json", selecao)
     de_teste = [s for s in disputadas if s != modelos["previsao_real"]["temporada"]]
     rodar(unidades_de_teste(regras, modelos, {s: selecao["temporadas"][s] for s in de_teste}))
-    if relatar is None:
-        from previsao import relatorio_modelos
-
-        relatar = relatorio_modelos.relatar
     saidas = pasta_saidas(dados) / "saidas.json"
     saidas.unlink(missing_ok=True)
     relatar(dados=dados, raiz=raiz, proveniencia=registro)

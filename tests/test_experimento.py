@@ -1064,6 +1064,30 @@ def test_ensaio_gera_tudo_e_nao_toca_nas_referencias(completo, capsys):
             assert float(l[metrica]) == pytest.approx(float(oficial[metrica]), abs=2e-6)
 
 
+@pytest.mark.parametrize("estrago, trecho", [
+    ("sem_passado", "passado.json"), ("passado_ilegivel", "passado.json"), ("outro_protocolo", "outro protocolo"),
+    ("sem_notas", "notas.csv.gz"), ("correcao_incompleta", "correção 1: falta data, arquivos")])
+def test_o_que_o_relatorio_le_e_conferido_antes_da_primeira_unidade(ensaio, tmp_path, capsys, estrago, trecho):
+    dados, raiz = copiar(ensaio[:2], tmp_path)
+    passado = dados / "derivados/avaliacao/passado.json"
+    if estrago == "sem_passado":
+        passado.unlink()
+    elif estrago == "passado_ilegivel":
+        passado.write_bytes(b"{}")
+    elif estrago == "outro_protocolo":
+        passado.write_text(json.dumps({"proveniencia": {"sha256_protocolo": "0" * 64}}), encoding="utf-8")
+    elif estrago == "sem_notas":
+        (dados / REFERENCIAS[0]).unlink()
+    else:
+        with open(raiz / "correcoes.toml", "ab") as f:
+            f.write(b'\n[[correcao]]\ncommit = "abc"\ndefeito = "teste"\n')
+        commitar(raiz, "registro incompleto")
+    antes = foto(dados)
+    # sem relatar trocado: é o relatório de verdade que será chamado
+    assert lancar(dados, raiz, relatar=None) == 5
+    assert trecho in capsys.readouterr().out and foto(dados) == antes
+
+
 def cabecalhos(texto):
     """{número da seção: [cabeçalho de cada tabela, na ordem]}."""
     saida, secao = {}, None
