@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import shutil
+import xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from statistics import fmean
 
@@ -16,7 +17,7 @@ from previsao import avaliar, metricas, populacao, prever, protocolo, relatorio_
 from previsao.arquivo import sabado_ref
 from previsao.calendario import SEMANA, semanas_da_temporada
 from previsao.referencias import NOMES
-from resultados import tabelas
+from resultados import graficos, tabelas
 
 T1, T2, T3 = TEMPORADAS = ["2023-24", "2024-25", "2025-26"]
 HORIZONTES = [1, 2, 3, 4]
@@ -402,3 +403,94 @@ def test_terca_sem_previsao_do_modelo_e_lacuna(tmp_path):
     gravada(tmp_path, "tempo-real-modelo", ["lightgbm"], t=PRIMEIRA + timedelta(weeks=1))
     r = tabelas.teste_real(tmp_path, hoje=date(2027, 1, 27))
     assert "do modelo, que não são refeitas: 2027-01-05, 2027-01-19, 2027-01-26\n" in r["texto"]
+
+
+# --- gráficos
+
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+def elementos(svg, classe, serie):
+    return [e for e in ET.fromstring(svg).iter() if e.get("class") == classe and e.get("data-serie") == serie]
+
+
+def secao2(erro=lambda t, h, quem: 1.0 if quem in NOMES else 0.5):
+    return {(t, h, "com", quem): {"wis_log": erro(t, h, quem)}
+            for t in TEMPORADAS for h in HORIZONTES for quem in ("lightgbm", *NOMES)}
+
+
+def quantis_do_exemplo(dados, linhas_a_mais=(), sem=()):
+    """quantis-modelos.csv.gz com o exemplo (cal_q de 10 a 90) e linhas que não podem aparecer."""
+    linhas = []
+    for i, domingo in enumerate(semanas_da_temporada(T1)):
+        if i in sem:
+            continue
+        linha = {"modelo": "lightgbm", "config": configuracao(T1), "cenario": "central", "semente": 0,
+                 "geocodigo": RIO, "temporada": T1, "h": 4, "sabado_alvo": domingo + timedelta(days=6),
+                 **{f"q{n}": 1e9 for n in protocolo.NIVEIS},
+                 **{f"cal_q{n}": 10 * (j + 1) for j, n in enumerate(protocolo.NIVEIS)}}
+        linhas.append(linha)
+        absurda = linha | {f"cal_q{n}": 123456 for n in protocolo.NIVEIS}
+        linhas += [absurda | mudanca for mudanca in linhas_a_mais]
+    caminho = dados / "derivados/modelos/quantis-modelos.csv.gz"
+    with gzip.open(caminho, "wt", encoding="utf-8", newline="") as f:
+        escritor = csv.DictWriter(f, fieldnames=relatorio_modelos.COLUNAS_QUANTIS, lineterminator="\n", restval="")
+        escritor.writeheader()
+        escritor.writerows(linhas)
+
+
+OUTRAS = ({"semente": 1}, {"cenario": "lenta"}, {"h": 3}, {"config": "outra"}, {"modelo": "autoarima"},
+          {"temporada": T2}, {"geocodigo": 3300100})
+
+
+@pytest.fixture(scope="module")
+def com_exemplo(tmp_path_factory):
+    dados, raiz = montar(tmp_path_factory.mktemp("exemplo"))
+    quantis_do_exemplo(dados)
+    return dados, raiz
+
+
+def test_os_dois_svg_sao_xml_com_titulo_e_descricao(com_exemplo):
+    for svg in (graficos.erro_por_horizonte(secao2(), TEMPORADAS, HORIZONTES), graficos.exemplo_capital(*com_exemplo)):
+        arvore = ET.fromstring(svg)
+        assert arvore.tag == f"{SVG}svg" and arvore.findtext(f"{SVG}title") and arvore.findtext(f"{SVG}desc")
+
+
+def test_um_ponto_por_linha_pedida(com_exemplo):
+    svg = graficos.erro_por_horizonte(secao2(), TEMPORADAS, HORIZONTES)
+    assert [len(elementos(svg, "ponto", q)) for q in (graficos.MODELO, *NOMES)] == [12] * 4
+    assert svg.count("modelo: LightGBM") == 3
+
+
+def test_falta_abre_buraco_sem_ligar_os_vizinhos():
+    def erro(t, h, quem):
+        return "" if (t, h, quem) == (T1, 2, ULTIMA) else 1.0
+
+    svg = graficos.erro_por_horizonte(secao2(erro), TEMPORADAS, HORIZONTES)
+    primeiro = elementos(svg, "linha", ULTIMA)[0].get("d")
+    assert primeiro.count("M") == 2 and primeiro.count("L") == 1
+    assert len(elementos(svg, "ponto", ULTIMA)) == 11
+
+    semanas = [date(2023, 10, 14) + timedelta(weeks=i) for i in range(10)]
+    previsto = {s: list(range(1, 10)) for i, s in enumerate(semanas) if i != 3}
+    observado = {s: None if i == 6 else 5 for i, s in enumerate(semanas)}
+    svg = graficos.desenhar_exemplo(semanas, observado, previsto, "lightgbm")
+    for serie, buraco in (("mediana", 3), ("observado", 6)):
+        d = elementos(svg, "linha", serie)[0].get("d")
+        assert d.count("M") == 2 and d.count("L") == 7, buraco
+        assert len(elementos(svg, "ponto", serie)) == 9
+    assert len(elementos(svg, "faixa", "90")) == len(elementos(svg, "faixa", "50")) == 2
+
+
+def test_mesma_entrada_mesmos_bytes(com_exemplo):
+    assert graficos.exemplo_capital(*com_exemplo) == graficos.exemplo_capital(*com_exemplo)
+    assert (graficos.erro_por_horizonte(secao2(), TEMPORADAS, HORIZONTES)
+            == graficos.erro_por_horizonte(secao2(), TEMPORADAS, HORIZONTES))
+
+
+def test_linha_de_outra_rodada_nao_entra_no_exemplo(tmp_path):
+    dados, raiz = montar(tmp_path)
+    quantis_do_exemplo(dados)
+    sozinho = graficos.exemplo_capital(dados, raiz)
+    quantis_do_exemplo(dados, OUTRAS)
+    assert graficos.exemplo_capital(dados, raiz) == sozinho

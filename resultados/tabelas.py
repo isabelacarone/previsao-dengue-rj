@@ -366,17 +366,23 @@ def _texto_faixas(linhas, prova):
     return "\n\n".join(partes) + "\n"
 
 
+def configs_escolhidas(dados, temporadas, cenario) -> dict:
+    """{temporada: (modelo, configuração)} do escolhido de cada uma, de selecao.json."""
+    selecao = json.loads((Path(dados) / "derivados/modelos/selecao.json").read_text(encoding="utf-8"))
+    saida = {}
+    for t in temporadas:
+        e = selecao["temporadas"][t]["escolhido"]
+        saida[t] = e["modelo"], config(unidades.Unidade(**e, cenario=cenario, semente=0, temporada=t))
+    return saida
+
+
 def por_municipio(dados=RAIZ / "dados", raiz=RAIZ, conferir=None) -> dict:
     """{"municipios": linhas, "faixas": linhas, "texto_municipios", "texto_faixas"}. conferir é trocável no teste."""
     _conferir(dados, raiz, conferir)
     regras, modelos = protocolo.carregar(raiz), protocolo.carregar_modelos(raiz)
     temporadas, horizontes = regras["temporadas"]["teste"], regras["horizonte"]["horizontes"]
     cenario, sementes = regras["atraso"]["principal"], modelos["sementes"]["escolhido"]
-    selecao = json.loads((Path(dados) / "derivados/modelos/selecao.json").read_text(encoding="utf-8"))
-    escolhidos = {}
-    for t in temporadas:
-        e = selecao["temporadas"][t]["escolhido"]
-        escolhidos[t] = e["modelo"], config(unidades.Unidade(**e, cenario=cenario, semente=0, temporada=t))
+    escolhidos = configs_escolhidas(dados, temporadas, cenario)
 
     perfis = _perfil(dados, raiz, regras["faixas"])
     somas, por_semente = _ler_notas(dados, escolhidos, cenario, sementes)
