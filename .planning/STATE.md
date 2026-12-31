@@ -10,7 +10,7 @@ progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 25
-  completed_plans: 19
+  completed_plans: 20
   percent: 25
 ---
 
@@ -28,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
 Plan: 9 of 9 (o 03-08 espera a conferência de 2027-01-06)
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2026-12-31 -- Plano 03-07 concluído, modelo agendado para as terças às 19h; próximo: 03-09, quando o lote terminar
+Last activity: 2026-12-31 -- Plano 04-01 concluído com o lote rodando e sem abrir resultado; próximos: 04-02 e 04-03, e o 03-09 quando o lote terminar
 
-Progress: [████████░░] 76%
+Progress: [████████░░] 80%
 
 ## Performance Metrics
 
