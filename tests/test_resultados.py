@@ -4,14 +4,17 @@ import gzip
 import hashlib
 import json
 import shutil
+from datetime import date, timedelta
 from statistics import fmean
 
 import pytest
 from test_protocolo import commitar, git
-from test_referencias import MUNICIPIOS, gravar
+from test_avaliar import serie
+from test_referencias import MUNICIPIOS, copia, gravar
 
-from previsao import avaliar, populacao, protocolo, relatorio_modelos, unidades
-from previsao.calendario import semanas_da_temporada
+from previsao import avaliar, metricas, populacao, prever, protocolo, relatorio_modelos, unidades
+from previsao.arquivo import sabado_ref
+from previsao.calendario import SEMANA, semanas_da_temporada
 from previsao.referencias import NOMES
 from resultados import tabelas
 
@@ -320,3 +323,82 @@ def test_soma_dos_municipios_tem_de_reproduzir_modelos_csv(tmp_path):
     secao2_das_notas(dados, PERFIS, desvio=2e-5)
     with pytest.raises(ValueError, match="não reproduz"):
         tabelas.por_municipio(dados, raiz, conferir=lambda: 0)
+
+
+# --- teste real
+
+ANGRA = 3300100
+PRIMEIRA = date(2027, 1, 5)
+
+
+def gravada(dados, pasta, nomes, t=PRIMEIRA, municipios=(RIO,), quantis=range(1, 10)):
+    """CSV e .json no formato de prever e prever_modelo, h = 1."""
+    ref = sabado_ref(t)
+    linhas = [{"sabado_ref": ref, "as_of": t, "referencia": nome, "geocodigo": g, "h": 1, "sabado_alvo": ref + SEMANA,
+               "ponto": 5, **dict(zip(prever.COLUNAS[-9:], quantis))} for g in municipios for nome in nomes]
+    arquivo = dados / "previsoes" / pasta / f"{ref}.csv"
+    escrever_csv(arquivo, prever.COLUNAS, linhas)
+    arquivo.with_suffix(".json").write_text(
+        json.dumps({"sha256": hashlib.sha256(arquivo.read_bytes()).hexdigest()}), encoding="utf-8")
+    return arquivo
+
+
+def avaliar_em(dados, hoje):
+    """As notas das referências, pelo caminho de verdade, e depois as do modelo."""
+    avaliar.tempo_real(dados, hoje=hoje)
+    return tabelas.teste_real(dados, hoje=hoje)
+
+
+def test_sem_arquivo_nenhum(tmp_path):
+    r = tabelas.teste_real(tmp_path, hoje=date(2026, 12, 31))
+    assert r["notas"] == [] and "Nenhuma semana foi avaliada ainda." in r["texto"]
+    for trecho in ("avaliadas das referências: 0", "avaliadas do modelo: 0", "a partir de 2027-03-23", "otimista"):
+        assert trecho in r["texto"]
+
+
+def test_gravada_sem_nota(tmp_path):
+    gravada(tmp_path, "tempo-real", NOMES)
+    gravada(tmp_path, "tempo-real-modelo", ["lightgbm"])
+    copia(tmp_path, "2027-01-12_120000", serie(12))
+    r = avaliar_em(tmp_path, date(2027, 1, 13))
+    assert r["notas"] == [] and "Nenhuma semana foi avaliada ainda." in r["texto"]
+    for trecho in ("do modelo gravadas e encontradas nesta cópia: 1", "avaliadas do modelo: 0",
+                   "das referências gravadas e encontradas nesta cópia: 1"):
+        assert trecho in r["texto"]
+
+
+def test_nota_contra_a_mesma_copia_e_nos_mesmos_casos(tmp_path):
+    gravada(tmp_path, "tempo-real", NOMES, municipios=(RIO, ANGRA))
+    gravada(tmp_path, "tempo-real-modelo", ["lightgbm"], quantis=range(8, 17))
+    copia(tmp_path, "2027-03-16_120000", serie(100))  # cedo demais para ser a verdade
+    copia(tmp_path, "2027-03-23_120000", serie(12))
+    copia(tmp_path, "2027-03-30_120000", serie(500))  # tarde
+    r = avaliar_em(tmp_path, date(2027, 3, 31))
+
+    with open(tmp_path / "derivados/resultados/tempo-real-modelo.csv", encoding="utf-8", newline="") as f:
+        notas = list(csv.DictReader(f))
+    assert len(notas) == len(r["notas"]) == 1 and set(notas[0]) == set(avaliar.COLUNAS_REAL)
+    assert (notas[0]["referencia"], notas[0]["copia_da_verdade"]) == ("lightgbm", "2027-03-23_120000")
+    assert float(notas[0]["wis"]) == pytest.approx(metricas.wis(list(range(8, 17)), 12), abs=1e-6)
+    texto = r["texto"]
+    assert "sem previsão do modelo, fora da comparação: 1" in texto and "avaliadas do modelo: 1" in texto
+    # Angra não tem previsão do modelo: as referências também ficam com um caso só
+    for nome in ("LightGBM", *NOMES):
+        assert f"| {nome} | 1 | 1 |" in texto
+    assert "ganhou" not in texto
+
+
+def test_csv_que_nao_confere_fica_fora(tmp_path):
+    gravada(tmp_path, "tempo-real", NOMES)
+    arquivo = gravada(tmp_path, "tempo-real-modelo", ["lightgbm"])
+    with open(arquivo, "ab") as f:
+        f.write(b"\n")
+    copia(tmp_path, "2027-03-23_120000", serie(12))
+    r = avaliar_em(tmp_path, date(2027, 3, 24))
+    assert r["notas"] == [] and f"não confere com o registro ao lado: modelo: {arquivo.name}." in r["texto"]
+
+
+def test_terca_sem_previsao_do_modelo_e_lacuna(tmp_path):
+    gravada(tmp_path, "tempo-real-modelo", ["lightgbm"], t=PRIMEIRA + timedelta(weeks=1))
+    r = tabelas.teste_real(tmp_path, hoje=date(2027, 1, 27))
+    assert "do modelo, que não são refeitas: 2027-01-05, 2027-01-19, 2027-01-26\n" in r["texto"]

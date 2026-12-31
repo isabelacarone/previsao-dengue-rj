@@ -8,13 +8,15 @@ import gzip
 import json
 import unicodedata
 from bisect import bisect_right
+from datetime import date, timedelta
 from pathlib import Path
 from statistics import fmean
 
-from previsao import experimento, populacao, protocolo, unidades
-from previsao.arquivo import Arquivo
-from previsao.calendario import semanas_da_temporada
-from previsao.referencias import NOMES
+from previsao import avaliar, experimento, metricas, populacao, protocolo, unidades
+from previsao.arquivo import Arquivo, sabado_ref
+from previsao.calendario import SEMANA, semanas_da_temporada
+from previsao.prever import lacunas
+from previsao.referencias import NOMES, SEIS
 from previsao.relatorio_dados import tabela
 from previsao.relatorio_modelos import ROTULOS_MODELO, config, numero, veredito
 
@@ -389,3 +391,127 @@ def por_municipio(dados=RAIZ / "dados", raiz=RAIZ, conferir=None) -> dict:
     return {"municipios": linhas, "faixas": faixas,
             "texto_municipios": _texto_municipios(perfis, somas, temporadas, horizontes),
             "texto_faixas": _texto_faixas(faixas, prova_das_faixas(dados, raiz))}
+
+
+# --- teste real
+
+
+def primeira_nota(regras) -> date:
+    """A primeira terça em que o alvo mais próximo da primeira previsão já tem idade para nota."""
+    real = regras["teste_real"]
+    alvo = sabado_ref(real["primeira_terca"]) + min(regras["horizonte"]["horizontes"]) * SEMANA
+    dia = alvo + real["semanas_para_nota"] * SEMANA + timedelta(days=1)  # como em avaliar.tempo_real
+    return dia + timedelta(days=(1 - dia.weekday()) % 7)
+
+
+def _chave_real(linha):
+    return linha["sabado_ref"], int(linha["geocodigo"]), int(linha["h"])
+
+
+def _tabelas_reais(somas, horizontes, nomes):
+    """Uma tabela com e uma sem a capital, do modelo e das referências nos mesmos casos."""
+    partes = []
+    for capital in CAPITAIS:
+        corpo = []
+        for h in horizontes:
+            for quem in nomes:
+                parcelas = [somas[c] for e_capital in ((False, True) if capital == "com" else (False,))
+                            if (c := (quem, h, e_capital)) in somas]
+                if not parcelas:
+                    continue
+                n, wis_log, wis, cobre50, cobre90 = map(sum, zip(*parcelas))
+                corpo.append([ROTULOS_MODELO.get(quem, quem), h, n, numero(wis_log / n, 3), numero(wis / n, 1),
+                              numero(100 * cobre50 / n, 1), numero(100 * cobre90 / n, 1)])
+        cabecalho = ["modelo ou referência", "h", "previsões", "WIS em log", "WIS em casos", "cobertura 50% (%)",
+                     "cobertura 90% (%)"]
+        partes.append(f"### Municípios {capital} a capital\n\n{tabela(cabecalho, corpo) if corpo else 'Sem nota.'}")
+    return partes
+
+
+def teste_real(dados=RAIZ / "dados", raiz=RAIZ, copias=None, previsoes_modelo=None, hoje=None,
+               previsoes_referencias=None) -> dict:
+    """Dá nota às previsões gravadas do modelo e devolve {"notas": linhas, "texto"}. hoje é trocável no teste.
+
+    Só há nota onde avaliar tempo-real já deu nota às referências, contra a mesma cópia e nos mesmos casos.
+    As notas também vão para dados/derivados/resultados/tempo-real-modelo.csv.
+    """
+    dados, hoje = Path(dados), hoje or date.today()
+    a = Arquivo(dados, copias, raiz=raiz)
+    regras, capital = a.protocolo["teste_real"], a.protocolo["metricas"]["capital"]
+    pasta_modelo = Path(previsoes_modelo or dados / "previsoes/tempo-real-modelo")
+    pasta_referencias = Path(previsoes_referencias or dados / "previsoes/tempo-real")
+
+    das_referencias, arquivo_das_notas = {}, dados / "derivados/avaliacao/tempo-real.csv"
+    if arquivo_das_notas.exists():
+        with open(arquivo_das_notas, encoding="utf-8", newline="") as f:
+            for l in csv.DictReader(f):
+                das_referencias.setdefault(_chave_real(l), {})[l["referencia"]] = l
+    # o CSV que não confere com o .json ao lado fica de fora
+    previsoes, gravadas, problemas = avaliar._ler_previsoes(pasta_modelo)
+    _, gravadas_referencias, problemas_referencias = avaliar._ler_previsoes(pasta_referencias)
+    do_modelo = {_chave_real(p): p for p in previsoes}
+
+    notas, somas, sem_par, modelos = [], {}, 0, set()
+    semanas_referencias, semanas_modelo = set(), set()
+    for chave, por_referencia in sorted(das_referencias.items()):
+        base = por_referencia[NOMES[0]]
+        semanas_referencias.add(base["sabado_alvo"])
+        if (p := do_modelo.get(chave)) is None:
+            sem_par += 1
+            continue
+        _, geo, h = chave
+        copia = a.copias / base["copia_da_verdade"]
+        domingo = date.fromisoformat(base["sabado_alvo"]) - SEIS
+        y = a.valor_na_copia(copia, geo, domingo) if (copia / "manifesto.json").exists() else None
+        if y is None:
+            raise RuntimeError(f"a cópia {copia.name}, usada nas notas das referências, não tem o valor de {geo} em "
+                               f"{a.copias}; confira --copias")
+        q = [float(p[c]) for c in avaliar.QUANTIS]
+        nota = (metricas.wis_log(q, y), metricas.wis(q, y),
+                int(metricas.cobre(q, y, 0.50)), int(metricas.cobre(q, y, 0.90)))
+        notas.append([p["sabado_ref"], p["as_of"], p["referencia"], geo, h, base["sabado_alvo"], round(nota[1], 6),
+                      round(nota[0], 6), nota[2], nota[3], copia.name])
+        semanas_modelo.add(base["sabado_alvo"])
+        modelos.add(p["referencia"])
+        parcelas = {p["referencia"]: nota} | {
+            r: tuple(float(por_referencia[r][c]) for c in ("wis_log", "wis"))
+            + tuple(int(por_referencia[r][c]) for c in ("cobre50", "cobre90")) for r in NOMES}
+        for quem, valores in parcelas.items():
+            soma = somas.setdefault((quem, h, geo == capital), [0] * 5)
+            for i, v in enumerate((1, *valores)):
+                soma[i] += v
+
+    with unidades.substituir(dados / "derivados/resultados/tempo-real-modelo.csv") as tmp, \
+            open(tmp, "w", encoding="utf-8", newline="") as f:
+        escritor = csv.writer(f, lineterminator="\n")
+        escritor.writerow(avaliar.COLUNAS_REAL)
+        escritor.writerows(notas)
+
+    def tercas(pasta):
+        return ", ".join(map(str, lacunas(pasta, hoje, regras["primeira_terca"]))) or "nenhuma"
+
+    partes = [
+        "## Teste real\n\nPrevisões gravadas a cada terça, antes de se saber o resultado. Estas notas não se somam "
+        "às do passado.",
+        f"""Situação em {hoje}:
+
+- Semanas-alvo avaliadas das referências: {len(semanas_referencias)}
+- Semanas-alvo avaliadas do modelo: {len(semanas_modelo)}
+- Previsões do modelo gravadas e encontradas nesta cópia: {gravadas}
+- Previsões das referências gravadas e encontradas nesta cópia: {gravadas_referencias}
+- Terças sem previsão do modelo, que não são refeitas: {tercas(pasta_modelo)}
+- Terças sem previsão das referências: {tercas(pasta_referencias)}
+- Casos com nota das referências e sem previsão do modelo, fora da comparação: {sem_par}""",
+        f"A primeira nota só é possível a partir de {primeira_nota(a.protocolo)}, {regras['semanas_para_nota']} "
+        "semanas depois da primeira semana prevista.",
+        "O passado pode sair otimista, porque o atraso das notificações foi simulado e, nas versões com tratamento, o "
+        "modelo supõe a mesma curva usada na simulação principal."]
+    if ruins := [*(f"modelo: {n}" for n in problemas), *(f"referências: {n}" for n in problemas_referencias)]:
+        partes.append(f"Arquivos sem nota porque o CSV não confere com o registro ao lado: {', '.join(ruins)}.")
+    if not das_referencias:
+        partes.append("Nenhuma semana foi avaliada ainda.")
+    else:
+        partes.append("Com poucas semanas não dá para concluir nada, e por isso o teste real não tem resposta de "
+                      "vitória ou derrota nesta versão. As tabelas só têm os casos em que há modelo e referências.")
+        partes += _tabelas_reais(somas, a.protocolo["horizonte"]["horizontes"], [*sorted(modelos), *NOMES])
+    return {"notas": notas, "texto": "\n\n".join(partes) + "\n"}
