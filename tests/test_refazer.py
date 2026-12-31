@@ -197,3 +197,27 @@ def test_apaga_arquivo_somente_leitura(tmp_path):
     (pasta / "o").chmod(stat.S_IREAD)
     refazer._apagar(tmp_path / "temporaria")
     assert not (tmp_path / "temporaria").exists()
+
+
+@pytest.mark.parametrize("codigo", [0, 7])
+def test_rapido_usa_pasta_temporaria_e_a_apaga_sem_tocar_no_projeto(tmp_path, monkeypatch, capsys, codigo):
+    monkeypatch.setattr(refazer.tempfile, "mkdtemp", lambda prefix: str(tmp_path / "temporaria"))
+    monkeypatch.setattr(refazer, "FOLGA", 0)
+    head = git(refazer.RAIZ, "rev-parse", "HEAD")
+    feitas, autores = [], set()
+
+    def executar(pasta, argumentos):
+        autores.add(git(pasta, "log", "-1", "--format=%an"))
+        return falso(feitas, {"previsao.base": codigo})(pasta, argumentos)
+
+    assert refazer.rapido(executar=executar) == codigo
+    assert feitas == (ETAPAS * 2 if codigo == 0 else ETAPAS[:2]) and autores == {"Ensaio"}
+    assert not (tmp_path / "temporaria").exists() and git(refazer.RAIZ, "rev-parse", "HEAD") == head
+    saida = capsys.readouterr().out
+    assert saida.startswith(refazer.INVENTADOS) and saida.rstrip().endswith(refazer.INVENTADOS)
+
+
+def test_guardar_nao_usa_pasta_com_conteudo(tmp_path):
+    (tmp_path / "meu.txt").write_text("fica", encoding="utf-8")
+    assert refazer.rapido(guardar=tmp_path, executar=falso([])) == 1
+    assert [c.name for c in tmp_path.iterdir()] == ["meu.txt"]

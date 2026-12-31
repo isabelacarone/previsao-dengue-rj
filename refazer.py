@@ -1,7 +1,12 @@
 """Refaz tudo, da base às tabelas de erro, num clone do projeto, e compara com o que já existe.
 
-Uso: uv run --locked --group modelos python refazer.py completo [--pasta DIR] [--processos N]
-[--ate base|referencias|modelos]
+Uso: uv run --locked --group modelos python refazer.py rapido [--processos N] [--guardar DIR]
+     uv run --locked --group modelos python refazer.py completo [--pasta DIR] [--processos N]
+     [--ate base|referencias|modelos]
+
+rapido percorre o mesmo caminho em minutos, com dados inventados de três municípios e regras reduzidas: roda tudo
+num clone temporário, refaz a partir dele como o completo e compara as duas passadas. A pasta temporária é apagada
+no fim; com --guardar, fica em DIR. Os números não dizem nada sobre a dengue.
 
 completo parte dos dados já baixados em dados/brutos, com o sha256 de cada arquivo conferido, clona o HEAD para
 --pasta (por padrão dados/refeito), copia para lá só as coletas usadas e roda as etapas no clone. O original
@@ -22,6 +27,8 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 import duckdb
@@ -31,6 +38,7 @@ from previsao.arquivo import FONTE_CLIMA, FONTE_HISTORICO
 
 RAIZ = Path(__file__).resolve().parent
 FEITO, FALTA, SEM_COMMIT = 0, 1, 5
+INVENTADOS = "Dados inventados: os números deste modo não dizem nada sobre a dengue."
 FOLGA = 5 * 1024**3  # margem de disco além das cópias, para as saídas; escolha, e não medida
 # (grupo de --ate, módulo e argumentos); resultados só roda sem --ate
 ETAPAS = (("base", ("previsao.relatorio_dados",)), ("base", ("previsao.base",)),
@@ -116,6 +124,10 @@ def _executar(pasta, argumentos) -> int:
     return subprocess.run([sys.executable, "-m", *argumentos], cwd=pasta, env=_ambiente(), check=False).returncode
 
 
+def _git(pasta, *args):
+    subprocess.run(["git", *args], cwd=pasta, env=_ambiente(), check=True)
+
+
 def _clonar(origem, destino):
     """Clone do HEAD de origem, sem origin, para nada poder ser enviado dele.
 
@@ -124,9 +136,8 @@ def _clonar(origem, destino):
     fim_de_linha = subprocess.run(["git", "config", "--get", "core.autocrlf"], cwd=origem, capture_output=True,
                                   text=True, check=False).stdout.strip()
     opcoes = ["-c", f"core.autocrlf={fim_de_linha}"] if fim_de_linha else []
-    subprocess.run(["git", "clone", "-q", "--no-hardlinks", *opcoes, str(origem), str(destino)], env=_ambiente(),
-                   check=True)
-    protocolo._git(destino, "remote", "remove", "origin")
+    _git(origem, "clone", "-q", "--no-hardlinks", *opcoes, str(origem), str(destino))
+    _git(destino, "remote", "remove", "origin")
 
 
 def _anotar(caminho, registro):
@@ -142,10 +153,14 @@ def _mesmo_codigo(raiz, commit):
                            ":(exclude).planning"], cwd=raiz, capture_output=True, check=False).returncode == 0
 
 
-def _preparar(raiz, pasta):
-    """Confere tudo, clona e copia as coletas. Devolve (caminho do registro, registro)."""
+def _exigir_fora_do_git(raiz, pasta):
     if pasta.is_relative_to(raiz) and not pasta.is_relative_to(raiz / "dados"):
         raise RuntimeError("dentro do projeto, a pasta de destino tem de ficar em dados/, que o Git ignora")
+
+
+def _preparar(raiz, pasta):
+    """Confere tudo, clona e copia as coletas. Devolve (caminho do registro, registro)."""
+    _exigir_fora_do_git(raiz, pasta)
     onde = pasta / "dados/refazer.json"
     registro = _ler_json(onde) if onde.is_file() else None
     if registro is None and pasta.exists() and any(pasta.iterdir()):
@@ -260,15 +275,59 @@ def _apagar(pasta):
     shutil.rmtree(pasta, onexc=liberar)
 
 
+def rapido(processos=None, guardar=None, raiz=RAIZ, executar=None) -> int:
+    """O caminho do completo, duas vezes, com dados inventados. executar é trocável no teste."""
+    raiz = Path(raiz).resolve()
+    if guardar:
+        base = Path(guardar).resolve()
+        try:
+            _exigir_fora_do_git(raiz, base)
+            if base.exists() and any(base.iterdir()):
+                raise RuntimeError(f"{base} não está vazia; escolha outra com --guardar")
+        except RuntimeError as e:
+            print(e)
+            return FALTA
+    else:
+        base = Path(tempfile.mkdtemp(prefix="refazer-"))
+    print(INVENTADOS, flush=True)
+    inicio = time.monotonic()
+    try:
+        origem = base / "origem"
+        _clonar(raiz, origem)
+        sys.path.insert(0, str(raiz / "tests"))  # só neste modo o programa usa o que é dos testes
+        from sintetico import projeto_reduzido
+
+        projeto_reduzido(origem, base / "montagem")
+        # identidade de ensaio, e só no clone temporário
+        _git(origem, "-c", "user.name=Ensaio", "-c", "user.email=ensaio@example.com", "-c", "commit.gpgsign=false",
+             "commit", "-q", "--no-verify", "-am", "regras de ensaio")
+        print("primeira passada", flush=True)
+        codigo = _rodar(origem, processos, None, executar or _executar)
+        if not codigo:
+            print("segunda passada, comparada com a primeira", flush=True)
+            codigo = completo(origem, base / "refeito", processos, executar=executar)
+        return codigo
+    finally:
+        if not guardar:
+            _apagar(base)  # só a pasta criada aqui
+        print(f"tempo: {(time.monotonic() - inicio) / 60:.1f} min".replace(".", ","))
+        print(INVENTADOS)
+
+
 def principal(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python refazer.py", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     modos = p.add_subparsers(dest="modo", required=True)
+    r = modos.add_parser("rapido", help="o mesmo caminho em minutos, com dados inventados")
+    r.add_argument("--processos", type=int, help="unidades em paralelo")
+    r.add_argument("--guardar", help="pasta vazia onde deixar as duas passadas")
     c = modos.add_parser("completo", help="dos dados já baixados às tabelas de erro; leva quase um dia")
     c.add_argument("--pasta", help="onde refazer (padrão: dados/refeito)")
     c.add_argument("--processos", type=int, help="unidades em paralelo")
     c.add_argument("--ate", choices=GRUPOS[:-1], help="para depois deste grupo de etapas")
     a = p.parse_args(argv)
+    if a.modo == "rapido":
+        return rapido(a.processos, a.guardar)
     return completo(RAIZ, a.pasta, a.processos, a.ate)
 
 

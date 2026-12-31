@@ -98,3 +98,25 @@ def montar(tmp_path, envenenado=False, t=None, com_copia=False, faltando=()):
         if envenenado:
             gravar(copias / f"{t + SEMANA}_120000", {geo: dict.fromkeys(SEMANAS, VENENO) for geo in GEOS})
     return dados, raiz
+
+
+def projeto_reduzido(projeto, montagem):
+    """Põe em projeto, um clone, os dados inventados e as regras reduzidas. É o modo rápido de refazer.py.
+
+    As reduções são as de reduzir e da fixture ensaio, de test_experimento: um tamanho, sem Fourier, uma semente
+    na disputa, duas no escolhido e no protocolo, uma temporada anterior e mínimo de calibração baixo. As três
+    temporadas de teste ficam, porque a resposta por horizonte precisa delas.
+    """
+    dados, raiz = montar(montagem)
+    caminho = raiz / "modelos.toml"
+    texto = re.sub(r"(?ms)^\[lightgbm\.tamanhos\.grande\].*?(?=^\[arima\])", "", caminho.read_text(encoding="utf-8"))
+    for chave, valor in (("fourier", "[0]"), ("disputa", "[0]"), ("comparacoes", "[0]"), ("escolhido", "[0, 1]"),
+                         ("temporadas_anteriores", "1"), ("minimo", "5")):
+        texto = re.sub(rf"(?m)^{chave} = .*$", f"{chave} = {valor}", texto)
+    caminho.write_text(texto, encoding="utf-8")
+    caminho = raiz / "protocolo.toml"
+    caminho.write_text(re.sub(r"(?m)^sementes = .*$", "sementes = [0, 1]", caminho.read_text(encoding="utf-8")),
+                       encoding="utf-8")
+    for arquivo in raiz.iterdir():
+        shutil.copy(arquivo, projeto)
+    shutil.move(dados, projeto / "dados")
