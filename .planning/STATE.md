@@ -89,6 +89,8 @@ Recent decisions affecting current work:
 - [Phase 03-04]: O relatório recusa unidade ausente ou de outro código; `temporada_antes` e `unidades_de_teste` moram em `unidades.py`
 - [Phase 03-05]: A previsão do modelo só traz alvos da temporada da escolha (2026-27) e sai com 7 quando não há nenhum
 
+- [Phase 04]: Seis decisões da usuária registradas em `04-CONTEXT.md` antes de qualquer nota dos modelos ser vista
+
 ### Pending Todos
 
 None yet.
