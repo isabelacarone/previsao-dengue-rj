@@ -50,7 +50,7 @@ Precisa de Git e do [uv](https://docs.astral.sh/uv/). No Linux, o LightGBM tamb�
 uv run --locked --group modelos python refazer.py rapido
 ```
 
-O modo rápido usa dados inventados de três municípios e regras reduzidas. Ele roda o caminho inteiro duas vezes, num clone temporário, e compara as saídas. Serve para conferir o código sem baixar nada; os números não dizem nada sobre a dengue.
+O modo rápido usa dados inventados de três municípios e regras reduzidas. Ele roda o caminho inteiro duas vezes, num clone temporário, e compara as saídas. Serve para conferir o código sem baixar nada; os números não dizem nada sobre a dengue. Com `--processos 2`, levou cerca de 7 minutos num notebook que rodava outro cálculo junto.
 
 ```bash
 uv run --locked --group modelos python refazer.py completo
