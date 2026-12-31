@@ -6,6 +6,7 @@ previsão nenhuma: só se leem as notas das fases 2 e 3.
 import csv
 import gzip
 import json
+import subprocess
 import unicodedata
 from bisect import bisect_right
 from datetime import date, timedelta
@@ -37,6 +38,9 @@ COLUNAS_FAIXAS = ["tipo", "faixa", "temporada", "municipios", "wis_log", "wis", 
                   "wis_referencia", "cobre90", "veredito"]
 TOLERANCIA = 1e-5  # as notas e modelos.csv são gravados com 6 casas
 SEM_MUNICIPIO = "nenhum município"
+# nos textos e gráficos saem os nomes legíveis; os CSV ficam com os do protocolo
+ROTULOS_REFERENCIA = dict(zip(NOMES, ("última semana", "ano anterior", "média histórica"), strict=True))
+ROTULOS = ROTULOS_MODELO | ROTULOS_REFERENCIA
 
 
 def _conferir(dados, raiz, conferir):
@@ -134,7 +138,7 @@ def texto_principal(resposta) -> str:
         corpo = []
         for l in resposta["linhas"]:
             celulas = [f"{numero(l[f'{m}_{capital}'], casas[m])} / {numero(l[f'{m}_{capital}_ref'], casas[m])} "
-                       f"({l[f'{m}_{capital}_ref_nome']})" for m in METRICAS]
+                       f"({ROTULOS.get(l[f'{m}_{capital}_ref_nome'], 'sem valor')})" for m in METRICAS]
             corpo.append([l["temporada"], l["h"], ROTULOS_MODELO[l["modelo"]], *celulas,
                           numero(100 * l[f"cobre90_{capital}"], 1)])
         cabecalho = ["temporada", "h", "modelo", *(rotulos[m] for m in METRICAS), "cobertura 90% (%)"]
@@ -268,7 +272,7 @@ def _texto_municipios(perfis, somas, temporadas, horizontes):
                 com_nota += 1
                 menores += nesta["wis_log"] < _melhor_referencia(somas, geo, [t], horizontes)[1]["wis_log"]
         corpo.append([p["municipio"], _milhar(p["populacao"]), numero(100 * p["zeradas"], 1),
-                      numero(modelo and modelo["wis_log"], 3), nome or "sem valor",
+                      numero(modelo and modelo["wis_log"], 3), ROTULOS.get(nome, "sem valor"),
                       numero(melhor and melhor["wis_log"], 3), f"{menores} de {com_nota}",
                       numero(modelo and 100 * modelo["cobre90"], 1)])
     cabecalho = ["município", "população", "semanas zeradas (%)", "WIS em log do modelo", "melhor referência",
@@ -332,19 +336,38 @@ def _onde_vai_mal(linhas):
     return "\n".join(saida) or "Nenhuma faixa entrou na lista."
 
 
+def _estava_em(raiz, commit, depois):
+    """Se commit está no histórico de depois, pelo Git. Commit que o Git não acha conta como não."""
+    try:
+        protocolo._git(raiz, "merge-base", "--is-ancestor", commit, depois)
+    except subprocess.CalledProcessError:
+        return False
+    return True
+
+
 def prova_das_faixas(dados, raiz=RAIZ) -> str:
-    """De quando são as faixas e as regras dos modelos, ao lado da data do primeiro resultado."""
-    commits = {n: protocolo._git(raiz, "log", "--format=%h %ad", "--", n).splitlines()
+    """De quando são as faixas e as regras dos modelos, ao lado do primeiro resultado."""
+    commits = {n: protocolo._git(raiz, "log", "--format=%h %ad", "--date=iso", "--", n).splitlines()
                for n in ("protocolo.toml", "modelos.toml")}
     primeiro = json.loads((Path(dados) / "derivados/modelos/primeiro-resultado.json").read_text(encoding="utf-8"))
+    gravado = primeiro["commit"][:7]
     linhas = [f"- `{nome}`: {'; '.join(lista)}" for nome, lista in commits.items()]
+    # o registro só guarda o dia, que pode ser o do congelamento: a ordem sai do histórico do Git
+    if fora := [c.split()[0] for lista in commits.values() for c in lista
+                if not _estava_em(raiz, c.split()[0], primeiro["commit"])]:
+        ordem = (f"**Atenção:** o Git não mostra estes commits das regras no histórico do commit `{gravado}`: "
+                 f"{', '.join(fora)}.")
+    else:
+        ordem = (f"Os commits das regras acima já estavam no commit `{gravado}`, conforme o Git "
+                 f"(`git merge-base --is-ancestor <commit da regra> {gravado}`).")
     aviso = ""
     if len(commits["protocolo.toml"]) > 1:
         aviso = ("\n\n**Atenção:** `protocolo.toml` tem mais de um commit. As faixas podem ter mudado depois de uma "
                  "nota já vista.")
     return ("As faixas estão em `protocolo.toml`. Commit e data de cada arquivo de regras:\n\n" + "\n".join(linhas)
-            + f"\n- primeiro resultado dos modelos: {primeiro['data']}\n\nPara conferir: "
-            "`git log --format='%h %ad' -- protocolo.toml`. As datas são as do relógio desta máquina." + aviso)
+            + f"\n- primeiro resultado dos modelos: {primeiro['data']}, só o dia, gravado no commit `{gravado}`"
+            f"\n\n{ordem} Para conferir as datas: `git log --format='%h %ad' --date=iso -- protocolo.toml`. "
+            "Elas são as do relógio desta máquina." + aviso)
 
 
 def _texto_faixas(linhas, prova):
@@ -357,7 +380,7 @@ def _texto_faixas(linhas, prova):
                 corpo.append([l["faixa"], l["temporada"], 0, *["sem valor"] * 5, SEM_MUNICIPIO])
                 continue
             corpo.append([l["faixa"], l["temporada"], l["municipios"], numero(l["wis_log"], 3), numero(l["wis"], 1),
-                          l["referencia"], numero(l["wis_log_referencia"], 3), numero(100 * l["cobre90"], 1),
+                          ROTULOS[l["referencia"]], numero(l["wis_log_referencia"], 3), numero(100 * l["cobre90"], 1),
                           l["veredito"]])
         cabecalho = ["faixa", "temporada", "municípios", "WIS em log", "WIS em casos", "melhor referência",
                      "WIS em log dela", "cobertura 90% (%)", "resultado"]
@@ -426,7 +449,7 @@ def _tabelas_reais(somas, horizontes, nomes):
                 if not parcelas:
                     continue
                 n, wis_log, wis, cobre50, cobre90 = map(sum, zip(*parcelas))
-                corpo.append([ROTULOS_MODELO.get(quem, quem), h, n, numero(wis_log / n, 3), numero(wis / n, 1),
+                corpo.append([ROTULOS[quem], h, n, numero(wis_log / n, 3), numero(wis / n, 1),
                               numero(100 * cobre50 / n, 1), numero(100 * cobre90 / n, 1)])
         cabecalho = ["modelo ou referência", "h", "previsões", "WIS em log", "WIS em casos", "cobertura 50% (%)",
                      "cobertura 90% (%)"]

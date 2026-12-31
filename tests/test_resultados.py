@@ -3,6 +3,7 @@ import csv
 import gzip
 import hashlib
 import json
+import re
 import shutil
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
@@ -112,6 +113,8 @@ def test_cada_temporada_tem_a_sua_melhor_referencia(tmp_path, raiz):
     assert [l["wis_log_com_ref_nome"] for l in linhas] == [ULTIMA, ANTERIOR, MEDIA]
     assert [l["wis_log_com_ref"] for l in linhas] == [1.0, 2.0, 3.0]
     assert {l["wis_sem_ref_nome"] for l in linhas} == {MEDIA}
+    texto = tabelas.texto_principal(r)
+    assert "(média histórica)" in texto and not any(n in texto for n in NOMES)
 
 
 def test_o_escolhido_muda_de_modelo_entre_temporadas(tmp_path, raiz):
@@ -202,7 +205,8 @@ def montar(tmp_path, perfis=PERFIS):
     modelos.mkdir(parents=True)
     (modelos / "selecao.json").write_text(
         json.dumps({"temporadas": {t: {"escolhido": e} for t, e in ESCOLHIDOS.items()}}), encoding="utf-8")
-    (modelos / "primeiro-resultado.json").write_text(json.dumps({"data": "2027-01-01"}), encoding="utf-8")
+    (modelos / "primeiro-resultado.json").write_text(
+        json.dumps({"commit": git(raiz, "rev-parse", "HEAD"), "data": "2027-01-01"}), encoding="utf-8")
 
     referencias, dos_modelos = [], []
     for g in perfis:
@@ -294,7 +298,23 @@ def test_faixas_recebem_a_mesma_regua(municipal):
     assert "- População, menos de 20.000: não ganhou; cobertura de 90% fora de 85% a 95%" in mal
     assert "- População, 500.000 ou mais: inconclusivo" in mal
     assert "varia muito" in texto and "2027-01-01" in texto and "relógio desta máquina" in texto
-    assert "git log --format='%h %ad' -- protocolo.toml" in texto and "mais de um commit" not in texto
+    assert "git log --format='%h %ad' --date=iso -- protocolo.toml" in texto and "mais de um commit" not in texto
+    assert re.search(r"- `protocolo.toml`: [0-9a-f]{7,} \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4}\n", texto)
+    assert "só o dia, gravado no commit `" in texto and "já estavam no commit `" in texto
+    assert "git merge-base --is-ancestor" in texto
+    # nos textos saem os nomes legíveis; nas linhas dos CSV, os do protocolo
+    for rodado in (texto, municipal["texto_municipios"]):
+        assert "última semana" in rodado and not any(n in rodado for n in NOMES)
+
+
+def test_regra_fora_do_historico_do_primeiro_resultado_e_acusada(tmp_path):
+    dados, raiz = montar(tmp_path)
+    with open(raiz / "protocolo.toml", "a", encoding="utf-8") as f:
+        f.write("# depois do resultado\n")
+    commitar(raiz, "muda")
+    texto = tabelas.prova_das_faixas(dados, raiz)
+    assert f"**Atenção:** o Git não mostra estes commits das regras" in texto and "já estavam" not in texto
+    assert git(raiz, "rev-parse", "--short=7", "HEAD")[:7] in texto
 
 
 def test_texto_dos_municipios_em_ordem_alfabetica(municipal):
@@ -384,8 +404,9 @@ def test_nota_contra_a_mesma_copia_e_nos_mesmos_casos(tmp_path):
     texto = r["texto"]
     assert "sem previsão do modelo, fora da comparação: 1" in texto and "avaliadas do modelo: 1" in texto
     # Angra não tem previsão do modelo: as referências também ficam com um caso só
-    for nome in ("LightGBM", *NOMES):
+    for nome in ("LightGBM", "última semana", "ano anterior", "média histórica"):
         assert f"| {nome} | 1 | 1 |" in texto
+    assert not any(n in texto for n in NOMES)
     assert "ganhou" not in texto
 
 

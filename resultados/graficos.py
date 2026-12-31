@@ -23,9 +23,9 @@ EXEMPLO_SEMENTE = 0
 MODELO = "modelo"
 # série: (rótulo, cor, tracejado, marcador, espessura). Traço e marcador bastam para distinguir sem a cor
 SERIES = {MODELO: ("modelo escolhido", "#000000", "", "circulo", 2.5),
-          NOMES[0]: ("última semana", "#0072b2", "8 4", "quadrado", 1.5),
-          NOMES[1]: ("ano anterior", "#d55e00", "2 3", "triangulo", 1.5),
-          NOMES[2]: ("média histórica", "#009e73", "10 3 2 3", "losango", 1.5)}
+          NOMES[0]: (tabelas.ROTULOS_REFERENCIA[NOMES[0]], "#0072b2", "8 4", "quadrado", 1.5),
+          NOMES[1]: (tabelas.ROTULOS_REFERENCIA[NOMES[1]], "#d55e00", "2 3", "triangulo", 1.5),
+          NOMES[2]: (tabelas.ROTULOS_REFERENCIA[NOMES[2]], "#009e73", "10 3 2 3", "losango", 1.5)}
 MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 
 
