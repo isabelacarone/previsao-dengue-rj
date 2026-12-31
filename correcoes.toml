@@ -18,3 +18,9 @@
 # (b) Melhoria não é correção e nunca reescreve a primeira versão (D-08). Se for pedida depois, vira versão
 #     nova, com modelos-v2.toml e as saídas em dados/derivados/modelos/v2/, ao lado da primeira, que fica
 #     como está, com o commit dela em modelos.json. A versão 2 não é implementada na fase 3.
+
+[[correcao]]
+commit = "f5f3b15559a8cbadcbc919306da0677ed823e7b3"
+data = 2026-12-31
+defeito = "no cenário lento a última semana ainda está vazia, e o ajuste do AutoARIMA com Fourier ou clima dava erro: os 92 municípios caíam na reserva em todas as datas. Os outros cenários e o LightGBM não eram afetados"
+arquivos = ["previsao/modelo_arima.py"]
