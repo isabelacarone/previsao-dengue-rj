@@ -9,7 +9,7 @@ last_activity: 2026-12-31
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 21
+  total_plans: 25
   completed_plans: 19
   percent: 25
 ---
@@ -30,7 +30,7 @@ Plan: 9 of 9 (o 03-08 espera a conferência de 2027-01-06)
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
 Last activity: 2026-12-31 -- Plano 03-07 concluído, modelo agendado para as terças às 19h; próximo: 03-09, quando o lote terminar
 
-Progress: [█████████░] 90%
+Progress: [████████░░] 76%
 
 ## Performance Metrics
 
@@ -90,6 +90,8 @@ Recent decisions affecting current work:
 - [Phase 03-05]: A previsão do modelo só traz alvos da temporada da escolha (2026-27) e sai com 7 quando não há nenhum
 
 - [Phase 04]: Seis decisões da usuária registradas em `04-CONTEXT.md` antes de qualquer nota dos modelos ser vista
+
+- [Phase 04, planejamento]: Código novo fora de `previsao/`, que é vigiada; os planos 04-01 a 04-03 rodam com o lote em andamento e sem abrir resultado; o 04-04 espera o 03-09
 
 ### Pending Todos
 

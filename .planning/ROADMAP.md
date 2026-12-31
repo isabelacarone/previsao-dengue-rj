@@ -166,7 +166,14 @@ Plans:
   4. O teste real aparece separado do passado, com o número de semanas avaliadas e o aviso de que o passado pode sair otimista
   5. O README é curto e traz método, resultado, limitações e o aviso de que não é alerta oficial. Dados e resultados ficam só na cópia local até haver licença confirmada e pedido da usuária
 
-**Plans**: TBD
+**Plans**: 4 plans
+
+Plans:
+
+- [ ] 04-01-PLAN.md — Tabelas finais: resposta por horizonte, municípios, faixas e teste real
+- [ ] 04-02-PLAN.md — Gráficos e versão local com números
+- [ ] 04-03-PLAN.md — Comando que refaz tudo e README público sem resultados
+- [ ] 04-04-PLAN.md — Resultado de verdade e revisão da usuária, depois do 03-09
 
 **Publicação:**
 
@@ -184,4 +191,4 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 7/7 | In Progress|  |
 | 3. Modelos com intervalo de incerteza | 7/9 | In Progress|  |
-| 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
+| 4. Resultados, limitações e reprodução | 0/4 | Not started | - |
