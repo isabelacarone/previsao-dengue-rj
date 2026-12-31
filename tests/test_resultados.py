@@ -1,10 +1,17 @@
 """Tabelas finais, com números montados à mão. Nada aqui é dado real."""
 import csv
+import gzip
+import hashlib
+import json
 import shutil
+from statistics import fmean
 
 import pytest
+from test_protocolo import commitar, git
+from test_referencias import MUNICIPIOS, gravar
 
-from previsao import protocolo, relatorio_modelos
+from previsao import avaliar, populacao, protocolo, relatorio_modelos, unidades
+from previsao.calendario import semanas_da_temporada
 from previsao.referencias import NOMES
 from resultados import tabelas
 
@@ -127,3 +134,189 @@ def test_falta_levanta_erro(tmp_path, raiz, sem):
 def test_lote_que_nao_confere_nao_e_lido(tmp_path, raiz):
     with pytest.raises(RuntimeError, match="não conferem"):
         tabelas.principal(tmp_path, raiz, conferir=lambda: 1)
+
+
+# --- municípios e faixas
+
+RIO = 3304557
+# geocodigo: (população, semanas zeradas, semanas presentes)
+PERFIS = {RIO: (6_000_000, 0, 100), 3300100: (19_999, 2, 10), 3300159: (20_000, 19, 100), 3300209: (99_999, 50, 100),
+          3300225: (100_000, 49, 100), 3300233: (500_000, 80, 100), 3300258: (499_999, 79, 100)}
+ESCOLHIDOS = {T1: {"modelo": "lightgbm", "tamanho_ou_k": "pequeno", "clima": False, "tratamento": "central"},
+              T2: {"modelo": "autoarima", "tamanho_ou_k": 0, "clima": True, "tratamento": "nao"},
+              T3: {"modelo": "lightgbm", "tamanho_ou_k": "grande", "clima": True, "tratamento": "central"}}
+
+
+def configuracao(t):
+    return relatorio_modelos.config(unidades.Unidade(**ESCOLHIDOS[t], cenario="central", semente=0, temporada=t))
+
+
+def manifesto(pasta, nome, conteudo):
+    pasta.mkdir(parents=True)
+    (pasta / nome).write_bytes(conteudo)
+    item = {"arquivo": nome, "sha256": hashlib.sha256(conteudo).hexdigest()}
+    (pasta / "manifesto.json").write_text(json.dumps([item]), encoding="utf-8")
+
+
+def nota(geo, temporada, h, quem, semente):
+    """WIS em log de um caso. O modelo ganha em todo lugar, menos em 3300100 e em parte no Rio."""
+    if quem != "modelo":
+        return {ULTIMA: 2.0, ANTERIOR: 3.0, MEDIA: 4.0}[quem] + h / 10
+    if geo == 3300100:
+        return 9.0
+    if geo == RIO and temporada == T3:
+        return 5.0
+    return 1.0 + h / 10 + semente / 100
+
+
+def montar(tmp_path, perfis=PERFIS):
+    """(dados, raiz) com as notas e a seção 2 de modelos.csv feitas das mesmas contas."""
+    dados, raiz = tmp_path / "dados", tmp_path / "raiz"
+    raiz.mkdir()
+    for nome in ("protocolo.toml", "populacao_publicacoes.csv"):
+        shutil.copy(protocolo.RAIZ / nome, raiz)
+    texto = (protocolo.RAIZ / "modelos.toml").read_text(encoding="utf-8")
+    texto = texto.replace("escolhido = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]", "escolhido = [0, 1]")
+    (raiz / "modelos.toml").write_text(texto, encoding="utf-8")
+    (raiz / "municipios_rj.csv").write_text(
+        "slug,geocodigo,nome\n" + "".join(f"{MUNICIPIOS[g]},{g},{MUNICIPIOS[g]}\n" for g in perfis), encoding="utf-8")
+    git(raiz, "init", "-q")
+    commitar(raiz, "regras")
+
+    regras = protocolo.carregar(raiz)
+    semanas = [d for t in regras["faixas"]["zeros_temporadas"] for d in semanas_da_temporada(t)]
+    gravar(dados / "brutos/infodengue-historico" / regras["historico"],
+           {g: {d: 0 if i < zeros else 5 for i, d in enumerate(semanas[:presentes])}
+            for g, (_, zeros, presentes) in perfis.items()})
+    anos = populacao.ler_publicacoes(raiz)
+    series = [{"localidade": {"id": str(g)}, "serie": {str(a): str(pop) for a in anos}}
+              for g, (pop, _, _) in perfis.items()]
+    manifesto(dados / "brutos/ibge-populacao/2026-12-28_000000", "populacao.json",
+              json.dumps([{"resultados": [{"series": series}]}]).encode())
+
+    modelos = dados / "derivados/modelos"
+    modelos.mkdir(parents=True)
+    (modelos / "selecao.json").write_text(
+        json.dumps({"temporadas": {t: {"escolhido": e} for t, e in ESCOLHIDOS.items()}}), encoding="utf-8")
+    (modelos / "primeiro-resultado.json").write_text(json.dumps({"data": "2027-01-01"}), encoding="utf-8")
+
+    referencias, dos_modelos = [], []
+    for g in perfis:
+        for t in TEMPORADAS:
+            for h in HORIZONTES:
+                for semente in (0, 1):
+                    for quem in ("modelo", *NOMES):
+                        v = nota(g, t, h, quem, semente)
+                        linha = {"cenario": "central", "semente": semente, "geocodigo": g, "temporada": t, "h": h,
+                                 "wis": 10 * v, "wis_log": v, "cobre50": 0, "cobre90": 1}
+                        if quem != "modelo":
+                            referencias.append(linha | {"referencia": quem})
+                            continue
+                        linha |= {"modelo": ESCOLHIDOS[t]["modelo"], "config": configuracao(t)}
+                        absurdo = linha | {"wis": 1e9, "wis_log": 1e9, "cobre90": 0}
+                        outro = "autoarima" if linha["modelo"] == "lightgbm" else "lightgbm"
+                        dos_modelos += [linha, absurdo | {"config": "outra"}, absurdo | {"cenario": "lenta"},
+                                        absurdo | {"modelo": outro}, absurdo | {"semente": 2}]
+    for caminho, colunas, linhas in (
+            (dados / "previsoes/retrospectiva/notas.csv.gz", avaliar.COLUNAS_NOTAS, referencias),
+            (modelos / "notas-modelos.csv.gz", relatorio_modelos.COLUNAS_NOTAS, dos_modelos)):
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(caminho, "wt", encoding="utf-8", newline="") as f:
+            escritor = csv.DictWriter(f, fieldnames=colunas, lineterminator="\n")
+            escritor.writeheader()
+            escritor.writerows(linhas)
+    secao2_das_notas(dados, perfis)
+    return dados, raiz
+
+
+def secao2_das_notas(dados, perfis, desvio=0.0):
+    linhas = []
+    for t in TEMPORADAS:
+        for h in HORIZONTES:
+            for quem in ("modelo", *NOMES):
+                v = fmean(fmean(nota(g, t, h, quem, s) for g in perfis) for s in (0, 1))
+                linhas.append({"secao": "2", "quem": ESCOLHIDOS[t]["modelo"] if quem == "modelo" else quem,
+                               "cenario": "central", "temporada": t, "h": h, "capital": "com", "sementes": 2,
+                               "wis_log": round(v, 6) + desvio})
+    escrever_csv(dados / "derivados/modelos/modelos.csv", relatorio_modelos.COLUNAS_TABELA, linhas)
+
+
+@pytest.fixture(scope="module")
+def municipal(tmp_path_factory):
+    dados, raiz = montar(tmp_path_factory.mktemp("municipal"))
+    return tabelas.por_municipio(dados, raiz, conferir=lambda: 0)
+
+
+def test_limites_das_faixas_e_semana_ausente(municipal):
+    todos = {l["geocodigo"]: l for l in municipal["municipios"] if l["temporada"] == "todos"}
+    assert {g: todos[g]["faixa_populacao"] for g in PERFIS} == {
+        3300100: "menos de 20.000", 3300159: "de 20.000 a menos de 100.000",
+        3300209: "de 20.000 a menos de 100.000", 3300225: "de 100.000 a menos de 500.000",
+        3300258: "de 100.000 a menos de 500.000", 3300233: "500.000 ou mais", RIO: "500.000 ou mais"}
+    # 3300100 tem 10 semanas presentes de 156, 2 zeradas: as ausentes não contam
+    assert {g: todos[g]["faixa_zeros"] for g in PERFIS} == {
+        RIO: "menos de 20%", 3300159: "menos de 20%", 3300100: "de 20% a menos de 50%",
+        3300225: "de 20% a menos de 50%", 3300209: "de 50% a menos de 80%", 3300258: "de 50% a menos de 80%",
+        3300233: "80% ou mais"}
+
+
+def test_cada_municipio_em_uma_faixa_de_cada_tipo(municipal):
+    assert len(municipal["municipios"]) == len(PERFIS) * (3 * 4 + 1)
+    assert set(municipal["municipios"][0]) == set(tabelas.COLUNAS_MUNICIPIOS)
+    for tipo in ("populacao", "zeros"):
+        linhas = [l for l in municipal["faixas"] if l["tipo"] == tipo and l["temporada"] == T1
+                  and "sem a capital" not in l["faixa"]]
+        assert sum(l["municipios"] for l in linhas) == len(PERFIS)
+
+
+def test_so_a_configuracao_escolhida_entra(municipal):
+    um = next(l for l in municipal["municipios"] if (l["geocodigo"], l["temporada"], l["h"]) == (3300159, T2, 2))
+    assert um["wis_log_modelo"] == pytest.approx(1.205) and um["wis_modelo"] == pytest.approx(12.05)
+    assert um[f"wis_log_{ULTIMA}"] == pytest.approx(2.2) and um["cobre90"] == 1 and um["n"] == 2
+
+
+def test_faixas_recebem_a_mesma_regua(municipal):
+    def faixa(nome):
+        return [l for l in municipal["faixas"] if l["faixa"] == nome]
+
+    assert {l["veredito"] for l in faixa("menos de 20.000")} == {"não ganhou"}
+    assert {l["veredito"] for l in faixa("500.000 ou mais")} == {"inconclusivo"}
+    assert {l["veredito"] for l in faixa("500.000 ou mais, sem a capital")} == {"ganhou"}
+    assert [l["municipios"] for l in faixa("500.000 ou mais, sem a capital")] == [1] * 3
+    assert {l["referencia"] for l in faixa("menos de 20.000")} == {ULTIMA}
+
+    texto = municipal["texto_faixas"]
+    mal = texto.split("### Onde o modelo vai mal")[1].split("###")[0]
+    assert "- População, menos de 20.000: não ganhou; cobertura de 90% fora de 85% a 95%" in mal
+    assert "- População, 500.000 ou mais: inconclusivo" in mal
+    assert "varia muito" in texto and "2027-01-01" in texto and "relógio desta máquina" in texto
+    assert "git log --format='%h %ad' -- protocolo.toml" in texto and "mais de um commit" not in texto
+
+
+def test_texto_dos_municipios_em_ordem_alfabetica(municipal):
+    linhas = [l for l in municipal["texto_municipios"].splitlines() if l.startswith("| ")][2:]
+    nomes = [l.split("|")[1].strip() for l in linhas]
+    assert nomes == sorted(MUNICIPIOS[g] for g in PERFIS)
+    angra = next(l for l in linhas if f"| {MUNICIPIOS[3300100]} |" in l)
+    assert "| 19.999 | 20,0 | 9,000 |" in angra and "| 0 de 3 |" in angra
+    assert "| 2 de 3 |" in next(l for l in linhas if f"| {MUNICIPIOS[RIO]} |" in l)
+
+
+def test_faixa_vazia_aparece_e_segundo_commit_avisa(tmp_path):
+    dados, raiz = montar(tmp_path, {RIO: PERFIS[RIO], 3300100: PERFIS[3300100]})
+    with open(raiz / "protocolo.toml", "a", encoding="utf-8") as f:
+        f.write("# mudou\n")
+    commitar(raiz, "muda")
+    r = tabelas.por_municipio(dados, raiz, conferir=lambda: 0)
+    vazia = [l for l in r["faixas"] if l["faixa"] == "de 20.000 a menos de 100.000"]
+    assert [(l["municipios"], l["veredito"]) for l in vazia] == [(0, "nenhum município")] * 3
+    assert "nenhum município" in r["texto_faixas"] and "tem mais de um commit" in r["texto_faixas"]
+
+
+def test_soma_dos_municipios_tem_de_reproduzir_modelos_csv(tmp_path):
+    dados, raiz = montar(tmp_path)
+    secao2_das_notas(dados, PERFIS, desvio=5e-6)
+    tabelas.por_municipio(dados, raiz, conferir=lambda: 0)
+    secao2_das_notas(dados, PERFIS, desvio=2e-5)
+    with pytest.raises(ValueError, match="não reproduz"):
+        tabelas.por_municipio(dados, raiz, conferir=lambda: 0)
