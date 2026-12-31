@@ -17,7 +17,7 @@ from previsao import avaliar, metricas, populacao, prever, protocolo, relatorio_
 from previsao.arquivo import sabado_ref
 from previsao.calendario import SEMANA, semanas_da_temporada
 from previsao.referencias import NOMES
-from resultados import graficos, tabelas
+from resultados import __main__ as comando, graficos, tabelas
 
 T1, T2, T3 = TEMPORADAS = ["2023-24", "2024-25", "2025-26"]
 HORIZONTES = [1, 2, 3, 4]
@@ -494,3 +494,104 @@ def test_linha_de_outra_rodada_nao_entra_no_exemplo(tmp_path):
     sozinho = graficos.exemplo_capital(dados, raiz)
     quantis_do_exemplo(dados, OUTRAS)
     assert graficos.exemplo_capital(dados, raiz) == sozinho
+
+
+# --- python -m resultados
+
+README = ("# Projeto de mentira\n\nAntes.\n\n<!-- resultados:inicio -->\nSem número.\n<!-- resultados:fim -->\n\n"
+          "O código é [MIT](LICENSE).\n")
+
+
+def projeto(tmp_path, readme=README):
+    """(dados, raiz) com tudo o que o comando lê, e um README de mentira commitado."""
+    dados, raiz = montar(tmp_path)
+    (raiz / "README.md").write_text(readme, encoding="utf-8", newline="\n")
+    commitar(raiz, "readme")
+    quantis_do_exemplo(dados)
+
+    # a seção 2 inteira: o wis_log com a capital é o das notas, e o resto é inventado
+    with open(dados / "derivados/modelos/modelos.csv", encoding="utf-8", newline="") as f:
+        linhas = [l | {"rel_log": 1, "rel": 1, "wis": 10, "cobre90": 0.9} for l in csv.DictReader(f)]
+    escrever_csv(dados / "derivados/modelos/modelos.csv", relatorio_modelos.COLUNAS_TABELA,
+                 linhas + [l | {"capital": "sem"} for l in linhas])
+    vereditos = [{"fator": fator, "modelo": "LightGBM", "veredito": "ajuda",
+                  "temporadas": {t: {"com": 1, "sem": 2} for t in TEMPORADAS}} for fator in ("atraso", "clima")]
+    (dados / "derivados/modelos/modelos.json").write_text(
+        json.dumps({"vereditos": vereditos, "fontes": {"x": "y"}}), encoding="utf-8")
+    return dados, raiz
+
+
+def rodar(dados, raiz, codigo=0):
+    return comando.gravar(dados, raiz, conferir=lambda: codigo, hoje=date(2026, 12, 31))
+
+
+def test_grava_tudo_dentro_de_dados(tmp_path, capsys):
+    dados, raiz = projeto(tmp_path)
+    antes = {c for c in tmp_path.rglob("*") if c.is_file() and ".git" not in c.parts}
+    assert rodar(dados, raiz) == 0
+    novos = {c for c in tmp_path.rglob("*") if c.is_file() and ".git" not in c.parts} - antes
+    assert {c.parent for c in novos} == {dados / "derivados/resultados"}
+    assert sorted(c.name for c in novos) == sorted([
+        "principal.csv", "faixas.csv", "municipios.csv", "municipios.md", "tempo-real-modelo.csv",
+        "erro-por-horizonte.svg", "exemplo-capital.svg", "README-com-resultados.md", "resultados.json"])
+    # no terminal, só os caminhos
+    assert sorted(capsys.readouterr().out.splitlines()) == sorted(map(str, novos))
+
+    texto = (dados / "derivados/resultados/README-com-resultados.md").read_text(encoding="utf-8")
+    inicio, fim = README.split("\nSem número.\n")
+    assert texto.startswith(inicio) and texto.endswith(fim.replace("](LICENSE)", "](../../../LICENSE)"))
+    trecho = texto[len(inicio):-len(fim)]
+    partes = ["Não publicar", "O modelo ganha da melhor referência", "- h = 1:", "#### Municípios sem a capital",
+              "(erro-por-horizonte.svg)", "#### Onde o modelo vai mal", "(municipios.md)", "(exemplo-capital.svg)",
+              "Tratar o atraso, no LightGBM: **ajuda**", "## Teste real"]
+    assert [trecho.index(p) for p in partes] == sorted(trecho.index(p) for p in partes)
+    assert "Sem número." not in texto and MUNICIPIOS[3300159] not in trecho
+
+    registro = json.loads((dados / "derivados/resultados/resultados.json").read_text(encoding="utf-8"))
+    assert registro["proveniencia"]["commit_codigo"] and registro["fontes"] == {"x": "y"}
+    assert "derivados/modelos/quantis-modelos.csv.gz" in registro["sha256_lidos"]
+    assert str(tmp_path) not in json.dumps(registro)
+
+
+@pytest.mark.parametrize("readme", [
+    "sem marca\n", "<!-- resultados:inicio -->\n", "<!-- resultados:fim -->\n",
+    "<!-- resultados:fim -->\n<!-- resultados:inicio -->\n"], ids=["sem", "só início", "só fim", "trocadas"])
+def test_marcas_erradas_nao_gravam_nada(tmp_path, capsys, readme):
+    dados, raiz = projeto(tmp_path, readme)
+    assert rodar(dados, raiz) == 1
+    assert "README.md precisa de uma marca" in capsys.readouterr().out
+    assert not (dados / "derivados/resultados").exists()
+
+
+def test_lote_incompleto_sai_com_1_sem_gravar(tmp_path):
+    dados, raiz = projeto(tmp_path)
+    assert rodar(dados, raiz, codigo=1) == 1
+    assert not (dados / "derivados/resultados").exists()
+
+
+def test_recusa_sem_commit_e_pasta_que_nao_e_dados(tmp_path):
+    dados, raiz = projeto(tmp_path)
+    fora = tmp_path / "numeros"
+    dados.rename(fora)
+    assert rodar(fora, raiz) == 5 and not (fora / "derivados/resultados").exists()
+    fora.rename(dados)
+    with open(raiz / "README.md", "a", encoding="utf-8") as f:
+        f.write("mudou\n")
+    assert rodar(dados, raiz) == 5 and not (dados / "derivados/resultados").exists()
+
+
+@pytest.mark.parametrize(("com", "veredito", "quedas"), [
+    ([1, 1, 1], "ajuda", 3), ([1, 3, 3], "inconclusivo", 1), ([3, 3, 3], "não ajudou", 0)])
+def test_frase_de_cada_veredito(com, veredito, quedas):
+    temporadas = {t: {"com": c, "sem": 2} for t, c in zip(TEMPORADAS, com)}
+    texto = comando.texto_vereditos(
+        [{"fator": "clima", "modelo": "AutoARIMA", "veredito": veredito, "temporadas": temporadas}])
+    assert f"- O clima, no AutoARIMA: **{veredito}** (o erro caiu em {quedas} de 3 temporadas)." in texto
+
+
+def test_opcoes_chegam_ao_teste_real(monkeypatch):
+    recebido = {}
+    monkeypatch.setattr(comando, "gravar", lambda dados, **opcoes: recebido.update(opcoes, dados=dados) or 0)
+    assert comando.principal(["--dados", "d", "--copias", "c", "--previsoes-modelo", "m",
+                              "--previsoes-referencias", "r"]) == 0
+    assert recebido == {"dados": "d", "copias": "c", "previsoes_modelo": "m", "previsoes_referencias": "r"}
