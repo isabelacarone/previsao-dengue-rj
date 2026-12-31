@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Fase 3: modelo agendado no mini PC; o lote segue no notebook e o plano 03-09 espera o fim dele"
-last_updated: "2026-12-31T03:50:00.000Z"
+stopped_at: "Fase 3: lote sendo refeito no notebook depois da correção do AutoARIMA; o plano 03-09 espera o fim dele"
+last_updated: "2026-12-31T14:55:00.000Z"
 last_activity: 2026-12-31
 progress:
   total_phases: 4
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
 Plan: 9 of 9 (o 03-08 espera a conferência de 2027-01-06)
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2026-12-31 -- Plano 04-03 concluído sem abrir resultado; nada mais a adiantar: 03-09 quando o lote terminar, e depois 04-04
+Last activity: 2026-12-31 -- Lote concluído; defeito do AutoARIMA no cenário lento corrigido (f5f3b15) e registrado em correcoes.toml; lote refeito em andamento, e o 03-09 espera o fim dele
 
 Progress: [█████████░] 88%
 
