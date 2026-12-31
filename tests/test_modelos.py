@@ -318,6 +318,19 @@ def test_semana_ausente_no_fim_nao_desloca_o_horizonte(tmp_path, arima):
         assert log1p(l["ponto"]) == pytest.approx(mais["mean"][l["h"]], rel=1e-6)
 
 
+@pytest.mark.parametrize(("fourier", "clima"), [(0, False), (2, False), (0, True), (2, True)])
+def test_ultima_semana_vazia_na_escolha_nao_leva_a_reserva(base, arima, fourier, clima):
+    a, _, regras = base
+    lenta = a.com(cenario="lenta")  # na curva lenta, a semana de idade 0 ainda não tem caso nenhum
+    config = configuracao(regras, fourier, clima, "central")
+    assert isnan(arima.serie(lenta, RIO, T, None)[-1])
+    forma = arima.escolher_forma(lenta, RIO, T, config)
+    assert forma["motivo"] is None
+    linhas, reservas = arima.prever(forma, lenta, RIO, DEPOIS, config)
+    verificar_quantis(linhas, RIO, DEPOIS)
+    assert not reservas
+
+
 @pytest.mark.parametrize(("fourier", "clima"), [(0, False), (2, True)])
 def test_forma_fixada_nao_muda_com_semanas_novas(base, arima, fourier, clima):
     a, _, regras = base

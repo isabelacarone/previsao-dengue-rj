@@ -101,6 +101,12 @@ def escolher_forma(a, geo, t_S, config, dados_de_clima=None) -> dict:
     dados_de_clima é a.clima(t_S), se o chamador já o tiver.
     """
     y, x, _ = _entradas(a, geo, t_S, config, dados_de_clima)
+    # semana vazia no fim estraga o ajuste do statsforecast 2.1.1: com X dá erro e sem X muda a forma em
+    # silêncio; em prever ela fica, para o horizonte continuar contando do sábado de referência
+    presentes = np.flatnonzero(~np.isnan(y))
+    if presentes.size:
+        fim = presentes[-1] + 1
+        y, x = y[:fim], None if x is None else x[:fim]
     if not len(y):
         return {"modelo": None, "motivo": "sem semana com clima completo"}
     modelo = AutoARIMA(season_length=1, seasonal=False, max_d=config["regras"]["arima"]["max_d"])
