@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Fase 3: lote rodando no notebook desde 2026-12-30 18:40; o plano 03-07 espera a escolha de 2026-27"
-last_updated: "2026-12-30T21:50:00.000Z"
-last_activity: 2026-12-30
+stopped_at: "Fase 3: modelo agendado no mini PC; o lote segue no notebook e o plano 03-09 espera o fim dele"
+last_updated: "2026-12-31T03:50:00.000Z"
+last_activity: 2026-12-31
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 21
-  completed_plans: 18
+  completed_plans: 19
   percent: 25
 ---
 
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
-Plan: 7 of 9
+Plan: 9 of 9 (o 03-08 espera a conferência de 2027-01-06)
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2026-12-30 -- Plano 03-06 concluído, regras congeladas em 1785d04; próximo: 03-07, quando a disputa terminar
+Last activity: 2026-12-31 -- Plano 03-07 concluído, modelo agendado para as terças às 19h; próximo: 03-09, quando o lote terminar
 
-Progress: [████████░░] 86%
+Progress: [█████████░] 90%
 
 ## Performance Metrics
 
@@ -99,7 +99,7 @@ None yet.
 - [Phase 2] Os cenários de atraso se apoiam em números de 2011 a 2016, só da cidade do Rio. O atraso atual no estado não foi medido
 - [Phase 2] A primeira coleta automática rodou em 2026-12-29, sem a semana encerrada no sábado anterior. As referências precisam lidar com essa ausência
 - [Phase 2] Critério 5 e AVAL-07 pendentes: conferir a previsão semanal em 2027-01-05 (14h às 18h) e em 2027-01-12. A chave e a rede do clima com o código novo só se provam em 2027-01-05, às 15h
-- [Phase 3] Se `03-HUMAN-UAT.md` já existir no fim da fase (backup do modelo pendente), acrescentar itens a ele, sem sobrescrever
+- [Phase 3] `03-HUMAN-UAT.md` já existe, com a primeira previsão real do modelo (2027-01-05, 19h) e o backup (a partir de 2027-01-06) pendentes. No fim da fase, acrescentar itens a ele, sem sobrescrever
 
 ## Deferred Items
 
@@ -111,6 +111,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T19:58:13.409Z
-Stopped at: Fase 3: lote rodando no notebook; 03-07 espera a escolha de 2026-27
-Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-07-PLAN.md
+Last session: 2026-12-31T03:50:00.000Z
+Stopped at: Fase 3: modelo agendado no mini PC; 03-09 espera o fim do lote
+Resume file: .planning/phases/03-modelos-com-intervalo-de-incerteza/03-09-PLAN.md

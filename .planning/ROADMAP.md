@@ -141,7 +141,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 03-07-PLAN.md — Instalação autorizada no mini PC, assim que a escolha estiver travada
+- [x] 03-07-PLAN.md — Instalação autorizada no mini PC, assim que a escolha estiver travada
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
@@ -183,5 +183,5 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 7/7 | In Progress|  |
-| 3. Modelos com intervalo de incerteza | 6/9 | In Progress|  |
+| 3. Modelos com intervalo de incerteza | 7/9 | In Progress|  |
 | 4. Resultados, limitações e reprodução | 0/TBD | Not started | - |
