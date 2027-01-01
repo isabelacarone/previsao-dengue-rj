@@ -48,7 +48,9 @@ def preparar(pasta, **opcoes):
     """(dados, raiz): a raiz é um repositório com tudo commitado."""
     dados, raiz = montar(pasta, **opcoes)
     reduzir(raiz)
-    shutil.copy(protocolo.RAIZ / "correcoes.toml", raiz)
+    # só o cabeçalho: o teste parte de um registro vazio, qualquer que seja o do projeto
+    registro = (protocolo.RAIZ / "correcoes.toml").read_text(encoding="utf-8")
+    (raiz / "correcoes.toml").write_text(registro.split("\n[[correcao]]")[0] + "\n", encoding="utf-8", newline="\n")
     (raiz / "previsao").mkdir()
     for nome in ("unidades", "prever"):
         (raiz / f"previsao/{nome}.py").write_bytes(b"X = 1\n")
