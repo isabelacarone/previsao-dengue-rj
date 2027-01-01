@@ -29,13 +29,13 @@
 
 ### Modelos
 
-- [ ] **MODEL-01**: Um LightGBM para o estado todo gera os 9 quantis, sem valor negativo nem quantis cruzados
-- [ ] **MODEL-02**: Um modelo de séries temporais por município (AutoARIMA) entra na mesma comparação
-- [ ] **MODEL-03**: Parâmetros e variáveis são escolhidos só com temporadas anteriores à testada
-- [ ] **MODEL-04**: Os intervalos são calibrados só com erros já observáveis na data da previsão
-- [ ] **MODEL-05**: O tratamento do atraso das semanas recentes é comparado com não tratar, nos três cenários
-- [ ] **MODEL-06**: O ganho do clima é medido com e sem ele, usando só o clima disponível na data
-- [ ] **MODEL-07**: A doença é um parâmetro do código; só a dengue é treinada no v1
+- [x] **MODEL-01**: Um LightGBM para o estado todo gera os 9 quantis, sem valor negativo nem quantis cruzados
+- [x] **MODEL-02**: Um modelo de séries temporais por município (AutoARIMA) entra na mesma comparação
+- [x] **MODEL-03**: Parâmetros e variáveis são escolhidos só com temporadas anteriores à testada
+- [x] **MODEL-04**: Os intervalos são calibrados só com erros já observáveis na data da previsão
+- [x] **MODEL-05**: O tratamento do atraso das semanas recentes é comparado com não tratar, nos três cenários
+- [x] **MODEL-06**: O ganho do clima é medido com e sem ele, usando só o clima disponível na data
+- [x] **MODEL-07**: A doença é um parâmetro do código; só a dengue é treinada no v1
 
 ### Resultados
 
@@ -81,13 +81,13 @@
 | AVAL-05 | Phase 2 | Complete |
 | AVAL-06 | Phase 2 | Complete |
 | AVAL-07 | Phase 2 | Pending |
-| MODEL-01 | Phase 3 | Pending |
-| MODEL-02 | Phase 3 | Pending |
-| MODEL-03 | Phase 3 | Pending |
-| MODEL-04 | Phase 3 | Pending |
-| MODEL-05 | Phase 3 | Pending |
-| MODEL-06 | Phase 3 | Pending |
-| MODEL-07 | Phase 3 | Pending |
+| MODEL-01 | Phase 3 | Complete |
+| MODEL-02 | Phase 3 | Complete |
+| MODEL-03 | Phase 3 | Complete |
+| MODEL-04 | Phase 3 | Complete |
+| MODEL-05 | Phase 3 | Complete |
+| MODEL-06 | Phase 3 | Complete |
+| MODEL-07 | Phase 3 | Complete |
 | RES-01 | Phase 4 | Pending |
 | RES-02 | Phase 4 | Pending |
 | RES-03 | Phase 4 | Pending |

@@ -146,7 +146,7 @@ Plans:
 **Wave 7** *(blocked on Wave 6 completion)*
 
 - [ ] 03-08-PLAN.md — Backup do modelo, depois da conferência de 2027-01-06
-- [ ] 03-09-PLAN.md — Fim do lote, critérios e revisão da usuária
+- [x] 03-09-PLAN.md — Fim do lote, critérios e revisão da usuária
 
 **Dependências:**
 
@@ -190,5 +190,5 @@ As fases seguem a ordem numérica: 1 → 2 → 3 → 4.
 |-------|----------------|--------|-----------|
 | 1. Base única | 5/5 | Complete    | 2026-12-28 |
 | 2. Referências e avaliação no tempo | 7/7 | In Progress|  |
-| 3. Modelos com intervalo de incerteza | 7/9 | In Progress|  |
+| 3. Modelos com intervalo de incerteza | 8/9 | In Progress|  |
 | 4. Resultados, limitações e reprodução | 3/4 | In Progress | - |
