@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Fase 3: lote sendo refeito no notebook depois da correção do AutoARIMA; o plano 03-09 espera o fim dele"
-last_updated: "2026-12-31T14:55:00.000Z"
-last_activity: 2026-12-31
+stopped_at: "Fase 3: lote refeito e conferido; o plano 03-09 espera a leitura da usuária"
+last_updated: "2027-01-01T07:15:00.000Z"
+last_activity: 2027-01-01
 progress:
   total_phases: 4
   completed_phases: 1
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
 Plan: 9 of 9 (o 03-08 espera a conferência de 2027-01-06)
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2026-12-31 -- Lote concluído; defeito do AutoARIMA no cenário lento corrigido (f5f3b15) e registrado em correcoes.toml; lote refeito em andamento, e o 03-09 espera o fim dele
+Last activity: 2027-01-01 -- Lote refeito concluído e conferido; o 03-09 espera a leitura da usuária
 
 Progress: [█████████░] 88%
 
