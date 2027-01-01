@@ -291,6 +291,10 @@ def test_faixas_recebem_a_mesma_regua(municipal):
     assert {l["veredito"] for l in faixa("500.000 ou mais")} == {"inconclusivo"}
     assert {l["veredito"] for l in faixa("500.000 ou mais, sem a capital")} == {"ganhou"}
     assert [l["municipios"] for l in faixa("500.000 ou mais, sem a capital")] == [1] * 3
+    # a faixa de semanas zeradas que tem a capital também sai sem ela, e as outras não
+    assert [l["municipios"] for l in faixa("menos de 20%")] == [2] * 3
+    assert [l["municipios"] for l in faixa("menos de 20%, sem a capital")] == [1] * 3
+    assert sum("sem a capital" in l["faixa"] for l in municipal["faixas"]) == 2 * 3
     assert {l["referencia"] for l in faixa("menos de 20.000")} == {ULTIMA}
 
     texto = municipal["texto_faixas"]
@@ -341,9 +345,10 @@ def test_soma_dos_municipios_tem_de_reproduzir_modelos_csv(tmp_path):
     dados, raiz = montar(tmp_path)
     secao2_das_notas(dados, PERFIS, desvio=5e-6)
     tabelas.por_municipio(dados, raiz, conferir=lambda: 0)
-    secao2_das_notas(dados, PERFIS, desvio=2e-5)
-    with pytest.raises(ValueError, match="não reproduz"):
-        tabelas.por_municipio(dados, raiz, conferir=lambda: 0)
+    for desvio in (2e-5, float("nan")):
+        secao2_das_notas(dados, PERFIS, desvio=desvio)
+        with pytest.raises(ValueError, match="não reproduz"):
+            tabelas.por_municipio(dados, raiz, conferir=lambda: 0)
 
 
 # --- teste real
@@ -527,6 +532,8 @@ def projeto(tmp_path, readme=README):
     """(dados, raiz) com tudo o que o comando lê, e um README de mentira commitado."""
     dados, raiz = montar(tmp_path)
     (raiz / "README.md").write_text(readme, encoding="utf-8", newline="\n")
+    (raiz / "correcoes.toml").write_text('[[correcao]]\ncommit = "0123456789abcdef"\ndata = 2026-12-31\n'
+                                         'defeito = "defeito de mentira"\narquivos = ["x.py"]\n', encoding="utf-8")
     commitar(raiz, "readme")
     quantis_do_exemplo(dados)
 
@@ -562,7 +569,8 @@ def test_grava_tudo_dentro_de_dados(tmp_path, capsys):
     inicio, fim = README.split("\nSem número.\n")
     assert texto.startswith(inicio) and texto.endswith(fim.replace("](LICENSE)", "](../../../LICENSE)"))
     trecho = texto[len(inicio):-len(fim)]
-    partes = ["Não publicar", "O modelo ganha da melhor referência", "- h = 1:", "#### Municípios sem a capital",
+    partes = ["Não publicar", "não é o primeiro resultado", "- 2026-12-31, `0123456789ab`: defeito de mentira.",
+              "O modelo ganha da melhor referência", "- h = 1:", "#### Municípios sem a capital",
               "(erro-por-horizonte.svg)", "#### Onde o modelo vai mal", "(municipios.md)", "(exemplo-capital.svg)",
               "Tratar o atraso, no LightGBM: **ajuda**", "## Teste real"]
     assert [trecho.index(p) for p in partes] == sorted(trecho.index(p) for p in partes)
@@ -582,6 +590,10 @@ def test_marcas_erradas_nao_gravam_nada(tmp_path, capsys, readme):
     assert rodar(dados, raiz) == 1
     assert "README.md precisa de uma marca" in capsys.readouterr().out
     assert not (dados / "derivados/resultados").exists()
+
+
+def test_sem_correcao_o_texto_diz_que_e_o_primeiro():
+    assert "primeiro resultado dos modelos, sem correção" in comando.texto_correcoes([])
 
 
 def test_lote_incompleto_sai_com_1_sem_gravar(tmp_path):

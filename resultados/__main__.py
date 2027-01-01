@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 from previsao import experimento, protocolo, unidades
-from previsao.relatorio_modelos import FATORES
+from previsao.relatorio_modelos import FATORES, _correcoes
 from resultados import graficos, tabelas
 
 GRAVADO, FALTA, SEM_COMMIT = 0, 1, 5
@@ -52,7 +52,15 @@ def texto_vereditos(vereditos) -> str:
             "então o ganho medido para ele é otimista.")
 
 
-def _trecho(principal, municipios, real, vereditos):
+def texto_correcoes(correcoes) -> str:
+    """O que foi corrigido depois do primeiro resultado. Sem correção, diz que o resultado é o primeiro."""
+    if not correcoes:
+        return "Este é o primeiro resultado dos modelos, sem correção depois dele."
+    return ("**Este não é o primeiro resultado.** Depois dele houve correção de defeito, e os modelos rodaram de "
+            "novo:\n\n" + "\n".join(f"- {c['data']}, `{c['commit'][:12]}`: {c['defeito']}." for c in correcoes))
+
+
+def _trecho(principal, municipios, real, vereditos, correcoes):
     def abaixo(texto):
         """Os títulos do texto descem um nível, para ficar dentro da seção daqui."""
         return texto.strip().replace("### ", "#### ")
@@ -60,6 +68,7 @@ def _trecho(principal, municipios, real, vereditos):
     temporadas = list(dict.fromkeys(l["temporada"] for l in principal["linhas"]))
     return "\n\n".join([
         "**Não publicar.** Esta versão tem resultados, e a licença dos dados ainda não foi confirmada.",
+        texto_correcoes(correcoes),
         "### O modelo ganha da melhor referência em cada horizonte?",
         f"Respostas sobre o passado (temporadas {', '.join(temporadas[:-1])} e {temporadas[-1]}), com o atraso das notificações simulado.",
         abaixo(tabelas.texto_principal(principal)),
@@ -123,6 +132,7 @@ def gravar(dados=tabelas.RAIZ / "dados", raiz=tabelas.RAIZ, copias=None, previso
         erro = graficos.erro_por_horizonte(tabelas._secao2(dados, regras["atraso"]["principal"]),
                                            regras["temporadas"]["teste"], regras["horizonte"]["horizontes"])
         exemplo = graficos.exemplo_capital(dados, raiz)
+        correcoes = _correcoes(raiz)
         modelos = json.loads((dados / "derivados/modelos/modelos.json").read_text(encoding="utf-8"))
         # por último: é o único que grava um arquivo por conta própria
         real = tabelas.teste_real(dados, raiz, copias, previsoes_modelo, hoje, previsoes_referencias)
@@ -138,7 +148,7 @@ def gravar(dados=tabelas.RAIZ / "dados", raiz=tabelas.RAIZ, copias=None, previso
     _escrever_texto(pasta / "erro-por-horizonte.svg", erro)
     _escrever_texto(pasta / "exemplo-capital.svg", exemplo)
     _escrever_texto(pasta / "README-com-resultados.md",
-                    f"{antes}\n\n{_trecho(principal, municipios, real, modelos['vereditos'])}\n\n{depois}")
+                    f"{antes}\n\n{_trecho(principal, municipios, real, modelos['vereditos'], correcoes)}\n\n{depois}")
 
     previstos = {"previsoes-modelo": Path(previsoes_modelo or dados / "previsoes/tempo-real-modelo"),
                  "previsoes-referencias": Path(previsoes_referencias or dados / "previsoes/tempo-real")}

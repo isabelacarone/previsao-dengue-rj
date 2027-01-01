@@ -189,7 +189,8 @@ def _conferir_somas(municipio, semente_, secao, escolhidos, horizontes, sementes
                 linha = _exigir(secao, temporada, h, "com", nome)
                 somas = [semente_[c] for s in sementes if (c := (temporada, h, quem, s)) in semente_]
                 if (len(somas) != int(float(linha["sementes"]))
-                        or abs(fmean(s[1] / s[0] for s in somas) - float(linha["wis_log"])) > TOLERANCIA):
+                        # com "not <=", um NaN também é recusado
+                        or not abs(fmean(s[1] / s[0] for s in somas) - float(linha["wis_log"])) <= TOLERANCIA):
                     raise ValueError(f"a soma dos municípios não reproduz modelos.csv: {nome}, {temporada}, h {h}")
 
 
@@ -283,14 +284,14 @@ def _texto_municipios(perfis, somas, temporadas, horizontes):
 
 
 def _grupos(perfis, faixas, capital):
-    """(tipo, faixa, geocódigos). Toda faixa aparece, e a maior de população sai também sem a capital."""
+    """(tipo, faixa, geocódigos). Toda faixa aparece, e as que têm a capital saem também sem ela."""
     saida = []
     for tipo, escrever in (("populacao", _milhar), ("zeros", _porcento)):
         rotulos = _rotulos(faixas[tipo], escrever)
         for rotulo in rotulos:
             geos = [g for g, p in perfis.items() if p[f"faixa_{tipo}"] == rotulo]
             saida.append((tipo, rotulo, geos))
-            if tipo == "populacao" and rotulo == rotulos[-1]:
+            if capital in geos:
                 saida.append((tipo, f"{rotulo}, sem a capital", [g for g in geos if g != capital]))
     return saida
 
