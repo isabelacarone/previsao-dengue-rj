@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Plano 04-04: revisão do código antes de abrir os resultados"
-last_updated: "2027-01-01T07:15:00.000Z"
+stopped_at: "Plano 04-04, Task 2: a usuária lê o resultado e decide sobre a rodada completa"
+last_updated: "2027-01-01T16:10:00.000Z"
 last_activity: 2027-01-01
 progress:
   total_phases: 4
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 Phase: 03 (modelos-com-intervalo-de-incerteza) — EXECUTING
 Plan: 8 de 9 concluídos (o 03-08 espera a conferência de 2027-01-06)
 Status: Executando a fase 3. Fase 2 verificada em 4 de 5 critérios; critério 5 e AVAL-07 aguardam 2027-01-05 e 2027-01-12
-Last activity: 2027-01-01 -- Plano 03-09 aprovado pela usuária; a fase 3 espera só o 03-08. Em andamento: revisão de fim de fase e 04-04
+Last activity: 2027-01-01 -- Revisão de código feita e saídas da fase 4 geradas com o dado real; o 04-04 espera a leitura da usuária e a decisão sobre a rodada completa
 
 Progress: [█████████░] 92%
 
